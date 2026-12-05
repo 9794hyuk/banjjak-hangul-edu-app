@@ -55,10 +55,32 @@ export const ROYAL_PINGS: RoyalPingCharacter[] = [
     bgSoft: '#FCEBFF',
     imageUrl: '/art/ping-rainbow.webp',
   },
+  {
+    id: 'ping-aurora',
+    name: '오로라핑',
+    title: '달빛 크리스탈핑',
+    tagline: '은하수처럼 반짝이는 단어 보석을 모아요!',
+    color: '#6E8BFF',
+    bgSoft: '#EDF2FF',
+    imageUrl: '/art/ping-aurora.webp',
+  },
+  {
+    id: 'ping-choco',
+    name: '쇼콜라핑',
+    title: '달콤 파티시에핑',
+    tagline: '달콤한 하트 쿠키처럼 즐겁게 복습해요!',
+    color: '#D96B84',
+    bgSoft: '#FFF0F3',
+    imageUrl: '/art/ping-choco.webp',
+  },
 ];
 
+export function getPingById(id: string): RoyalPingCharacter {
+  return ROYAL_PINGS.find((p) => p.id === id) ?? ROYAL_PINGS[0];
+}
+
 export const ROYAL_THEME = {
-  brandName: '반짝 로열핑 한글',
+  brandName: '캐치! 반짝 로열핑',
   primary: '#FF5C9E',
   primaryDark: '#D93B7D',
   secondary: '#9B6BFF',

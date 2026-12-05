@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Crown,
   Home,
   Lock,
   Volume2,
@@ -21,14 +22,18 @@ import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   caughtIds: string[];
+  activePartnerId: string;
   customCharacters: Record<string, CustomCharacterOverride>;
+  onSelectPartner: (id: string) => void;
   onBack: () => void;
   onHome: () => void;
 }
 
 export const CollectionBook: React.FC<Props> = ({
   caughtIds,
+  activePartnerId,
   customCharacters,
+  onSelectPartner,
   onBack,
   onHome,
 }) => {
@@ -95,7 +100,7 @@ export const CollectionBook: React.FC<Props> = ({
               setView('words');
             }}
           >
-            🏷️ 낱말 카드 ({caughtWords.length}/{HANGUL_WORDS.length})
+            🏷️ 낱말 ({caughtWords.length}/{HANGUL_WORDS.length})
           </button>
         </div>
 
@@ -103,14 +108,19 @@ export const CollectionBook: React.FC<Props> = ({
       </header>
 
       {view === 'pings' ? (
-        <div className="pings-collection-grid">
+        <div className="pings-collection-grid four-by-two">
           {ROYAL_PINGS.map((char) => {
             const isCaught = caughtIds.includes(char.id);
+            const isPartner = activePartnerId === char.id;
             const displayName = customCharacters[char.id]?.name || char.name;
             return (
-              <button
+              <div
                 key={char.id}
-                className={`ping-collect-card ${isCaught ? 'caught' : 'locked'}`}
+                role="button"
+                tabIndex={0}
+                className={`ping-collect-card ${isCaught ? 'caught' : 'locked'} ${
+                  isPartner ? 'active-partner' : ''
+                }`}
                 onClick={() => {
                   if (isCaught) {
                     playSparkle();
@@ -119,36 +129,57 @@ export const CollectionBook: React.FC<Props> = ({
                     playPop();
                   }
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (isCaught) {
+                      playSparkle();
+                      speakKo(`${displayName}! ${char.tagline}`);
+                    }
+                  }
+                }}
               >
                 {isCaught ? (
                   <>
                     <CharacterAvatar
                       character={char}
                       override={customCharacters[char.id]}
-                      size={88}
+                      size={74}
                     />
                     <div className="ping-collect-info">
-                      <div className="ping-collect-title">{char.title}</div>
                       <div className="ping-collect-name">{displayName}</div>
                       <div className="ping-collect-cta">
-                        <Volume2 size={13} /> 톡! 소리 듣기
+                        <Volume2 size={12} /> 톡! 인사
                       </div>
+                      <button
+                        type="button"
+                        className={`btn-partner-pick ${isPartner ? 'picked' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playSparkle();
+                          onSelectPartner(char.id);
+                          void playVoiceQueue(['partner_hi']);
+                        }}
+                      >
+                        <Crown size={11} />
+                        <span>{isPartner ? '함께 중' : '홈 친구'}</span>
+                      </button>
                     </div>
                   </>
                 ) : (
                   <>
                     <div className="ping-locked-badge">
-                      <Lock size={28} />
+                      <Lock size={24} />
                     </div>
                     <div className="ping-collect-info">
                       <div className="ping-collect-name muted">???</div>
                       <div className="ping-collect-cta muted">
-                        놀이로 캐치해봐요!
+                        놀이로 캐치!
                       </div>
                     </div>
                   </>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>

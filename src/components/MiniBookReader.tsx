@@ -5,16 +5,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Home,
+  Sparkles,
   Volume2,
-  Wand2,
 } from 'lucide-react';
 import type {
   CustomCharacterOverride,
   DecodableBook,
   MasteryRecord,
+  RoyalPingCharacter,
 } from '../types/edu';
 import { getStarterBooks } from '../data/hangulCurriculum';
-import { ROYAL_PINGS } from '../data/themes';
+import { getPingById } from '../data/themes';
 import {
   playFanfare,
   playPop,
@@ -31,6 +32,7 @@ interface Props {
   selectedBook: DecodableBook | null;
   mastery: Record<string, MasteryRecord>;
   geminiApiKey: string;
+  activePartner: RoyalPingCharacter;
   customCharacters: Record<string, CustomCharacterOverride>;
   onSelectBook: (book: DecodableBook | null) => void;
   onAddAiBook: (book: DecodableBook) => void;
@@ -44,6 +46,7 @@ export const MiniBookReader: React.FC<Props> = ({
   selectedBook,
   mastery,
   geminiApiKey,
+  activePartner,
   customCharacters,
   onSelectBook,
   onAddAiBook,
@@ -56,6 +59,7 @@ export const MiniBookReader: React.FC<Props> = ({
   const [shelfPage, setShelfPage] = useState(0);
   const [pageIdx, setPageIdx] = useState(0);
   const [highlightedWord, setHighlightedWord] = useState<number | null>(null);
+  const [tappedWords, setTappedWords] = useState<number[]>([]);
   const [sceneTapped, setSceneTapped] = useState(false);
   const [bubbleText, setBubbleText] = useState('우리 같이 한번 읽어볼까~?');
   const [finished, setFinished] = useState(false);
@@ -73,8 +77,9 @@ export const MiniBookReader: React.FC<Props> = ({
     setPageIdx(0);
     setFinished(false);
     setHighlightedWord(null);
+    setTappedWords([]);
     setBubbleText('우리 같이 한번 읽어볼까~?');
-    // Give the child a chance to read first — invite only, never auto-read story text!
+    // Invite only — give the child a chance to read first!
     void playVoiceQueue(['book_invite']);
   };
 
@@ -95,9 +100,8 @@ export const MiniBookReader: React.FC<Props> = ({
     }
   };
 
-  // Bookshelf View (Paginated horizontal cards, zero vertical scroll)
+  // Bookshelf View (3-slot horizontal shelf, zero scroll)
   if (!selectedBook) {
-    // 3 slots per page on bookshelf: books + 1 AI magic card at the end
     type ShelfSlot =
       | { kind: 'book'; book: DecodableBook }
       | { kind: 'ai' };
@@ -113,6 +117,8 @@ export const MiniBookReader: React.FC<Props> = ({
       safePage * perPage,
       safePage * perPage + perPage
     );
+
+    const auroraPing = getPingById('ping-aurora');
 
     return (
       <div className="play-screen bookshelf-screen">
@@ -187,11 +193,16 @@ export const MiniBookReader: React.FC<Props> = ({
                   onClick={handleGenerateAiBook}
                   disabled={generating}
                 >
-                  <div className="ai-card-orb">
-                    <Wand2 size={44} />
-                  </div>
+                  <CharacterAvatar
+                    character={auroraPing}
+                    override={customCharacters[auroraPing.id]}
+                    size={120}
+                    className="ai-shelf-avatar"
+                  />
                   <div className="book-shelf-meta">
-                    <span className="book-level-pill ai">마법 책 만들기</span>
+                    <span className="book-level-pill ai">
+                      <Sparkles size={12} /> 마법 책 만들기
+                    </span>
                     <div className="book-shelf-title">
                       {generating ? '만드는 중...' : 'AI 맞춤 동화 ✨'}
                     </div>
@@ -225,11 +236,11 @@ export const MiniBookReader: React.FC<Props> = ({
   // Book Reader View
   const page = selectedBook.pages[pageIdx];
   const isLast = pageIdx === selectedBook.pages.length - 1;
-  const guidePing = ROYAL_PINGS[0];
 
   const handleWordTap = (word: string, idx: number) => {
     playPop();
     setHighlightedWord(idx);
+    setTappedWords((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
     setBubbleText('잘했어! 모르는 글자만 톡 눌러봐!');
     void playVoiceQueue([word]);
     window.setTimeout(() => setHighlightedWord(null), 850);
@@ -252,6 +263,7 @@ export const MiniBookReader: React.FC<Props> = ({
     stopAllSpeech();
     playPop();
     setHighlightedWord(null);
+    setTappedWords([]);
     setBubbleText('우리 같이 한번 읽어볼까~?');
     setPageIdx((i) => Math.max(0, i - 1));
   };
@@ -266,6 +278,7 @@ export const MiniBookReader: React.FC<Props> = ({
     } else {
       playPop();
       setHighlightedWord(null);
+      setTappedWords([]);
       setBubbleText('우리 같이 한번 읽어볼까~?');
       setPageIdx((i) => i + 1);
     }
@@ -302,11 +315,16 @@ export const MiniBookReader: React.FC<Props> = ({
 
         <div className="reader-title-bar">{selectedBook.title}</div>
 
-        <div className="reader-dots" aria-label={`${pageIdx + 1} / ${selectedBook.pages.length}쪽`}>
+        <div
+          className="reader-dots"
+          aria-label={`${pageIdx + 1} / ${selectedBook.pages.length}쪽`}
+        >
           {selectedBook.pages.map((_, idx) => (
             <span
               key={idx}
-              className={`reader-dot ${idx === pageIdx ? 'active' : idx < pageIdx ? 'done' : ''}`}
+              className={`reader-dot ${
+                idx === pageIdx ? 'active' : idx < pageIdx ? 'done' : ''
+              }`}
             />
           ))}
         </div>
@@ -316,20 +334,21 @@ export const MiniBookReader: React.FC<Props> = ({
         <div className="book-complete-wrap">
           <div className="book-complete-card">
             <CharacterAvatar
-              character={guidePing}
-              override={customCharacters[guidePing.id]}
-              size={110}
+              character={activePartner}
+              override={customCharacters[activePartner.id]}
+              size={112}
             />
             <div className="complete-copy">
               <div className="complete-badge">🏆 혼자서 책 한 권 완독!</div>
               <h2>{childName}, 정말 대단해요!</h2>
-              <p>반짝 별 보석과 칭찬 스티커를 받았어요 ✨</p>
+              <p>반짝 하트 보석과 칭찬 스티커를 받았어요 ✨</p>
               <div className="complete-actions">
                 <button
                   className="btn-jewel-primary"
                   onClick={() => {
                     playPop();
                     setPageIdx(0);
+                    setTappedWords([]);
                     setFinished(false);
                     setBubbleText('우리 같이 한번 읽어볼까~?');
                     void playVoiceQueue(['book_invite']);
@@ -352,7 +371,7 @@ export const MiniBookReader: React.FC<Props> = ({
           </div>
         </div>
       ) : (
-        /* Open-Book 2-Column Spread: Left = 100% Pure Illustration, Right = Text & Controls OUTSIDE picture */
+        /* Open-Book 2-Column Spread: Left = 100% Pure Illustration, Right = Text & Controls OUTSIDE image */
         <div className="book-open-spread">
           <div
             className="book-art-pane"
@@ -380,8 +399,8 @@ export const MiniBookReader: React.FC<Props> = ({
           >
             <div className="reader-ping-prompt">
               <CharacterAvatar
-                character={guidePing}
-                override={customCharacters[guidePing.id]}
+                character={activePartner}
+                override={customCharacters[activePartner.id]}
                 size={52}
               />
               <div className="reader-speech-bubble">{bubbleText}</div>
@@ -389,17 +408,20 @@ export const MiniBookReader: React.FC<Props> = ({
 
             <div className="book-words-stage">
               <div className="book-words-row">
-                {page.words.map((word, idx) => (
-                  <button
-                    key={`${pageIdx}-${idx}`}
-                    className={`story-word-chip ${
-                      highlightedWord === idx ? 'speaking' : ''
-                    }`}
-                    onClick={() => handleWordTap(word, idx)}
-                  >
-                    {word}
-                  </button>
-                ))}
+                {page.words.map((word, idx) => {
+                  const isTapped = tappedWords.includes(idx);
+                  return (
+                    <button
+                      key={`${pageIdx}-${idx}`}
+                      className={`story-word-chip ${
+                        highlightedWord === idx ? 'speaking' : ''
+                      } ${isTapped ? 'tapped-once' : ''}`}
+                      onClick={() => handleWordTap(word, idx)}
+                    >
+                      {word}
+                    </button>
+                  );
+                })}
               </div>
               <div className="book-tap-subhint">
                 모르는 글자만 톡! 눌러서 들어봐요

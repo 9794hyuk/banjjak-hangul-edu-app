@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Blocks,
-  BookOpen,
   Crown,
-  Ear,
+  Heart,
   RotateCw,
   Settings,
   Sparkles,
-  Star,
-  Trophy,
   Volume2,
   X,
 } from 'lucide-react';
@@ -20,7 +16,7 @@ import type {
   DecodableBook,
   ScreenId,
 } from './types/edu';
-import { ROYAL_PINGS, ROYAL_THEME } from './data/themes';
+import { ROYAL_PINGS, ROYAL_THEME, getPingById } from './data/themes';
 import {
   DEFAULT_APP_STATE,
   LocalStorageAdapter,
@@ -72,7 +68,9 @@ export function App() {
     void storage.save(state);
   }, [state, hydrated, storage]);
 
-  const mascot = ROYAL_PINGS[0];
+  const activePartner = getPingById(state.activePartnerId);
+  const activePartnerName =
+    state.customCharacters[activePartner.id]?.name || activePartner.name;
 
   const updateState = (patch: Partial<AppState>) => {
     setState((prev) => ({ ...prev, ...patch }));
@@ -132,6 +130,10 @@ export function App() {
     }));
   };
 
+  const handleSelectPartner = (id: string) => {
+    updateState({ activePartnerId: id });
+  };
+
   const handleAddAiBook = (book: DecodableBook) => {
     setState((prev) => ({
       ...prev,
@@ -143,20 +145,30 @@ export function App() {
     setState((prev) => ({
       ...DEFAULT_APP_STATE,
       childName: prev.childName,
+      customCharacters: prev.customCharacters,
       geminiApiKey: prev.geminiApiKey,
       supabaseUrl: prev.supabaseUrl,
       supabaseAnonKey: prev.supabaseAnonKey,
     }));
   };
 
-  const starProgress = Math.min(state.starsToday, state.dailyGoal);
-  const caughtPingCount = ROYAL_PINGS.filter((p) =>
+  const heartLitCount = Math.min(state.starsToday, state.dailyGoal);
+  const unlockedPings = ROYAL_PINGS.filter((p) =>
     state.caughtIds.includes(p.id)
-  ).length;
+  );
+
+  // Card character avatars (each picks up custom uploaded photos automatically)
+  const starPing = getPingById('ping-star');
+  const berryPing = getPingById('ping-berry');
+  const heartPing = getPingById('ping-heart');
+  const rainbowPing = getPingById('ping-rainbow');
+  const peachPing = getPingById('ping-peach');
+  const mintPing = getPingById('ping-mint');
+  const auroraPing = getPingById('ping-aurora');
+  const chocoPing = getPingById('ping-choco');
 
   return (
     <div className="app-shell">
-      {/* Subtle Portrait Hint (dismissible, only visible on narrow portrait viewports) */}
       {!hideRotateTip && (
         <div className="portrait-tip-bar">
           <RotateCw size={15} />
@@ -183,12 +195,25 @@ export function App() {
             </div>
 
             <div className="home-topbar-right">
-              <div className="daily-stars" title="오늘 모은 별">
-                <Star size={18} fill="#FFB800" color="#D97706" />
-                <span>
-                  {starProgress} / {state.dailyGoal}
+              <div className="heart-gauge-pill" title="오늘 모은 하트 보석">
+                <div className="heart-gauge-icons">
+                  {[1, 2, 3, 4, 5].map((n) => {
+                    const lit = heartLitCount >= n;
+                    return (
+                      <Heart
+                        key={n}
+                        size={16}
+                        fill={lit ? '#FF5C9E' : '#FCE5F0'}
+                        color={lit ? '#D93B7D' : '#F3B8D4'}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="heart-gauge-count">
+                  {state.starsToday}/{state.dailyGoal}
                 </span>
               </div>
+
               <button
                 className="btn-parent-icon"
                 onClick={() => {
@@ -204,7 +229,7 @@ export function App() {
           </header>
 
           <main className="home-stage">
-            {/* Left: Interactive Royal Heart-Ping Mascot */}
+            {/* Left: Interactive Active Partner Medallion + Quick Partner Switcher */}
             <section className="home-mascot-col">
               <button
                 className="mascot-medallion"
@@ -215,9 +240,9 @@ export function App() {
               >
                 <div className="medallion-halo" />
                 <CharacterAvatar
-                  character={mascot}
-                  override={state.customCharacters[mascot.id]}
-                  size={170}
+                  character={activePartner}
+                  override={state.customCharacters[activePartner.id]}
+                  size={158}
                   className="home-mascot-avatar"
                 />
               </button>
@@ -226,7 +251,7 @@ export function App() {
                 <h1>
                   안녕, <span className="hero-name">{state.childName}</span>!
                 </h1>
-                <p>오늘 어떤 반짝 놀이를 할까?</p>
+                <p>{activePartnerName}랑 로열핑 캐치하러 갈까?</p>
                 <button
                   className="btn-greet-pill"
                   onClick={() => {
@@ -234,25 +259,59 @@ export function App() {
                     void playVoiceQueue(['greet_royal']);
                   }}
                 >
-                  <Volume2 size={16} />
-                  <span>하트핑 인사 듣기</span>
+                  <Volume2 size={15} />
+                  <span>{activePartnerName} 인사</span>
                 </button>
               </div>
+
+              {unlockedPings.length > 1 && (
+                <div className="partner-strip" aria-label="내 로열핑 친구 바꾸기">
+                  {unlockedPings.slice(0, 4).map((p) => {
+                    const isActive = p.id === activePartner.id;
+                    return (
+                      <button
+                        key={p.id}
+                        className={`partner-pip ${isActive ? 'active' : ''}`}
+                        onClick={() => {
+                          playSparkle();
+                          handleSelectPartner(p.id);
+                          void playVoiceQueue(['partner_hi']);
+                        }}
+                        title={
+                          state.customCharacters[p.id]?.name || p.name
+                        }
+                      >
+                        <CharacterAvatar
+                          character={p}
+                          override={state.customCharacters[p.id]}
+                          size={38}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
-            {/* Right: 4 Huge Tactile Royal Jewel Activity Cards */}
+            {/* Right: 4 Character-Featured Tactile Jewel Cards */}
             <section className="home-cards-grid" aria-label="놀이 고르기">
               <button
                 className="jewel-activity-card card-combine"
                 onClick={() => navigateTo('combine-select')}
               >
-                <div className="jewel-icon-box">
-                  <Blocks size={36} />
+                <div className="jewel-card-top">
+                  <div className="jewel-card-avatar">
+                    <CharacterAvatar
+                      character={starPing}
+                      override={state.customCharacters[starPing.id]}
+                      size={66}
+                    />
+                  </div>
+                  <span className="jewel-tag">ㅅ + ㅏ = 사</span>
                 </div>
                 <div className="jewel-card-text">
-                  <span className="jewel-tag">1단계 · 2단계 · 자유</span>
                   <h2>마법 글자 합체</h2>
-                  <p>자음 + 모음을 쾅! 합쳐요</p>
+                  <p>1단계 · 2단계 · 자유 큐브</p>
                 </div>
               </button>
 
@@ -260,13 +319,19 @@ export function App() {
                 className="jewel-activity-card card-catch"
                 onClick={() => navigateTo('catch-select')}
               >
-                <div className="jewel-icon-box">
-                  <Ear size={36} />
+                <div className="jewel-card-top">
+                  <div className="jewel-card-avatar">
+                    <CharacterAvatar
+                      character={berryPing}
+                      override={state.customCharacters[berryPing.id]}
+                      size={66}
+                    />
+                  </div>
+                  <span className="jewel-tag">3콤보 캐치!</span>
                 </div>
                 <div className="jewel-card-text">
-                  <span className="jewel-tag">그림 · 글자 고르기</span>
                   <h2>소리 듣고 캐치!</h2>
-                  <p>목소리를 듣고 카드를 톡!</p>
+                  <p>그림 · 글자 · 복습 미션</p>
                 </div>
               </button>
 
@@ -277,13 +342,19 @@ export function App() {
                   navigateTo('books-select');
                 }}
               >
-                <div className="jewel-icon-box">
-                  <BookOpen size={36} />
+                <div className="jewel-card-top">
+                  <div className="jewel-card-avatar">
+                    <CharacterAvatar
+                      character={heartPing}
+                      override={state.customCharacters[heartPing.id]}
+                      size={66}
+                    />
+                  </div>
+                  <span className="jewel-tag">그림책 2권 + AI</span>
                 </div>
                 <div className="jewel-card-text">
-                  <span className="jewel-tag">내가 먼저 읽어봐요</span>
                   <h2>반짝 동화책</h2>
-                  <p>모르는 글자만 톡! 힌트</p>
+                  <p>내가 먼저 읽는 그림책</p>
                 </div>
               </button>
 
@@ -291,16 +362,22 @@ export function App() {
                 className="jewel-activity-card card-collection"
                 onClick={() => navigateTo('collection')}
               >
-                <div className="jewel-icon-box">
-                  <Trophy size={36} />
+                <div className="jewel-card-top">
+                  <div className="jewel-card-avatar">
+                    <CharacterAvatar
+                      character={rainbowPing}
+                      override={state.customCharacters[rainbowPing.id]}
+                      size={66}
+                    />
+                  </div>
+                  <span className="jewel-tag">
+                    <Sparkles size={12} /> {unlockedPings.length}/
+                    {ROYAL_PINGS.length} 캐치
+                  </span>
                 </div>
                 <div className="jewel-card-text">
-                  <span className="jewel-tag">
-                    <Sparkles size={12} /> 로열핑 {caughtPingCount}/
-                    {ROYAL_PINGS.length}
-                  </span>
-                  <h2>로열핑 도감</h2>
-                  <p>모은 친구들과 낱말 카드</p>
+                  <h2>하트 캐치북</h2>
+                  <p>모은 로열핑 · 낱말 도감</p>
                 </div>
               </button>
             </section>
@@ -308,7 +385,7 @@ export function App() {
         </div>
       )}
 
-      {/* COMBINE STAGE SELECT SCREEN (Big Visual Cards!) */}
+      {/* COMBINE STAGE SELECT SCREEN */}
       {screen === 'combine-select' && (
         <div className="play-screen select-screen">
           <header className="play-topbar">
@@ -334,6 +411,12 @@ export function App() {
               }}
             >
               <div className="stage-badge-pill">1단계</div>
+              <CharacterAvatar
+                character={peachPing}
+                override={state.customCharacters[peachPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
               <div className="stage-visual-demo">
                 <span>ㅅ</span>
                 <span className="op">+</span>
@@ -342,7 +425,7 @@ export function App() {
                 <span className="res">사</span>
               </div>
               <h3>한 글자 합체</h3>
-              <p>자음과 모음을 합쳐 한 글자부터 척척!</p>
+              <p>한 글자부터 차근차근 캐치!</p>
             </button>
 
             <button
@@ -353,6 +436,12 @@ export function App() {
               }}
             >
               <div className="stage-badge-pill">2단계 ⭐</div>
+              <CharacterAvatar
+                character={starPing}
+                override={state.customCharacters[starPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
               <div className="stage-visual-demo">
                 <span>사</span>
                 <span className="op">+</span>
@@ -361,7 +450,7 @@ export function App() {
                 <span className="res">🦁사자</span>
               </div>
               <h3>두 글자 단어</h3>
-              <p>글자 두 개를 차례로 모아 낱말 완성!</p>
+              <p>글자 두 개로 낱말 완성!</p>
             </button>
 
             <button
@@ -372,11 +461,17 @@ export function App() {
               }}
             >
               <div className="stage-badge-pill">자유 놀이</div>
+              <CharacterAvatar
+                character={mintPing}
+                override={state.customCharacters[mintPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
               <div className="stage-visual-demo">
                 <span className="res">🪄 ㄱ~ㅎ + ㅏ~ㅣ</span>
               </div>
               <h3>자유 마법 큐브</h3>
-              <p>내 마음대로 톡톡 합쳐 소리를 들어봐요!</p>
+              <p>마음대로 합쳐 소리를 들어요!</p>
             </button>
           </div>
         </div>
@@ -387,7 +482,9 @@ export function App() {
         <CombineGame
           key={combineStage}
           stage={combineStage}
+          caughtIds={state.caughtIds}
           customCharacters={state.customCharacters}
+          activePartner={activePartner}
           onBack={() => navigateTo('combine-select')}
           onHome={() => navigateTo('home')}
           onMastery={handleMastery}
@@ -413,7 +510,7 @@ export function App() {
             <div className="play-right-group" />
           </header>
 
-          <div className="stage-cards-row two-cols">
+          <div className="stage-cards-row three-cols">
             <button
               className="big-stage-card rose"
               onClick={() => {
@@ -422,9 +519,15 @@ export function App() {
               }}
             >
               <div className="stage-badge-pill">1단계</div>
-              <div className="stage-visual-demo large">🦁 사자</div>
+              <CharacterAvatar
+                character={berryPing}
+                override={state.customCharacters[berryPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
+              <div className="stage-visual-demo">🦁 사자</div>
               <h3>그림 + 낱말 찾기</h3>
-              <p>귀여운 그림과 낱말을 함께 보며 찾아요!</p>
+              <p>그림과 낱말을 함께 보며 찾아요!</p>
             </button>
 
             <button
@@ -435,9 +538,34 @@ export function App() {
               }}
             >
               <div className="stage-badge-pill">2단계 ⭐</div>
-              <div className="stage-visual-demo large">사</div>
+              <CharacterAvatar
+                character={auroraPing}
+                override={state.customCharacters[auroraPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
+              <div className="stage-visual-demo">사</div>
               <h3>글자만 보고 찾기</h3>
-              <p>그림 힌트 없이 글자만 보고 맞춰요!</p>
+              <p>그림 없이 글자만 보고 척척!</p>
+            </button>
+
+            <button
+              className="big-stage-card mint"
+              onClick={() => {
+                setCatchMode('review');
+                navigateTo('catch-play');
+              }}
+            >
+              <div className="stage-badge-pill">복습 미션 💝</div>
+              <CharacterAvatar
+                character={chocoPing}
+                override={state.customCharacters[chocoPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
+              <div className="stage-visual-demo">💖 3콤보</div>
+              <h3>맞춤 복습 캐치</h3>
+              <p>헷갈렸던 글자만 쏙쏙 연습!</p>
             </button>
           </div>
         </div>
@@ -448,6 +576,8 @@ export function App() {
         <SoundCatchGame
           key={catchMode}
           mode={catchMode}
+          mastery={state.mastery}
+          caughtIds={state.caughtIds}
           customCharacters={state.customCharacters}
           onBack={() => navigateTo('catch-select')}
           onHome={() => navigateTo('home')}
@@ -465,6 +595,7 @@ export function App() {
           selectedBook={selectedBook}
           mastery={state.mastery}
           geminiApiKey={state.geminiApiKey}
+          activePartner={activePartner}
           customCharacters={state.customCharacters}
           onSelectBook={(book) => {
             setSelectedBook(book);
@@ -483,7 +614,9 @@ export function App() {
       {screen === 'collection' && (
         <CollectionBook
           caughtIds={state.caughtIds}
+          activePartnerId={state.activePartnerId}
           customCharacters={state.customCharacters}
+          onSelectPartner={handleSelectPartner}
           onBack={() => navigateTo('home')}
           onHome={() => navigateTo('home')}
         />

@@ -11,6 +11,9 @@ const ROYAL_BOOK_ART = [
   '/books/fairy1_p2.webp',
   '/books/fairy1_p3.webp',
   '/books/fairy1_p4.webp',
+  '/books/fairy2_p1.webp',
+  '/books/fairy2_p2.webp',
+  '/books/fairy2_p3.webp',
 ];
 
 /**

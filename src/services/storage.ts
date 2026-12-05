@@ -6,7 +6,8 @@ const VALID_PING_IDS = new Set(ROYAL_PINGS.map((p) => p.id));
 
 export const DEFAULT_APP_STATE: AppState = {
   childName: '앤써니',
-  caughtIds: ['ping-heart'],
+  activePartnerId: 'ping-heart',
+  caughtIds: ['ping-heart', 'ping-star'],
   starsToday: 0,
   dailyGoal: 5,
   mastery: {},
@@ -22,15 +23,22 @@ function normalizeState(raw: Partial<AppState> | null | undefined): AppState {
     ...DEFAULT_APP_STATE,
     ...(raw || {}),
   };
+
+  if (!VALID_PING_IDS.has(merged.activePartnerId)) {
+    merged.activePartnerId = 'ping-heart';
+  }
+
   const filteredCaught = (merged.caughtIds || []).filter(
     (id) => id.startsWith('word-') || VALID_PING_IDS.has(id)
   );
   if (!filteredCaught.includes('ping-heart')) {
     filteredCaught.unshift('ping-heart');
   }
+  if (!filteredCaught.includes('ping-star')) {
+    filteredCaught.push('ping-star');
+  }
   merged.caughtIds = Array.from(new Set(filteredCaught));
 
-  // Ensure legacy AI books also have valid coverImageUrl and page.imageUrl
   merged.aiBooks = (merged.aiBooks || []).map((book) => ({
     ...book,
     coverImageUrl: book.coverImageUrl || '/books/fairy1_p1.webp',

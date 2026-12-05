@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Home, Sparkles, Volume2 } from 'lucide-react';
+import { ArrowLeft, Heart, Home, Sparkles, Volume2 } from 'lucide-react';
 import { HANGUL_WORDS } from '../data/hangulCurriculum';
 import { ROYAL_PINGS, ROYAL_THEME } from '../data/themes';
 import type {
   CatchMode,
   CustomCharacterOverride,
   HangulWord,
+  MasteryRecord,
 } from '../types/edu';
 import {
   playFanfare,
@@ -18,6 +19,8 @@ import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   mode: CatchMode;
+  mastery: Record<string, MasteryRecord>;
+  caughtIds: string[];
   customCharacters: Record<string, CustomCharacterOverride>;
   onBack: () => void;
   onHome: () => void;
@@ -26,19 +29,41 @@ interface Props {
   onStarEarned: (count?: number) => void;
 }
 
-function buildRound(): { target: HangulWord; choices: HangulWord[] } {
-  const pool = [...HANGUL_WORDS].sort(() => Math.random() - 0.5);
-  const target = pool[0];
-  const distractors = pool
-    .slice(1)
+function buildRound(
+  mode: CatchMode,
+  mastery: Record<string, MasteryRecord>
+): { target: HangulWord; choices: HangulWord[] } {
+  let target: HangulWord;
+
+  if (mode === 'review') {
+    const scored = [...HANGUL_WORDS].map((w) => {
+      const mSyl = mastery[w.firstSyllable];
+      const mWord = mastery[w.word];
+      const wrong = (mSyl?.wrong || 0) + (mWord?.wrong || 0);
+      const correct = (mSyl?.correct || 0) + (mWord?.correct || 0);
+      const score = wrong * 4 - correct + Math.random() * 1.2;
+      return { w, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    const topPool = scored.slice(0, 12).map((x) => x.w);
+    target = topPool[Math.floor(Math.random() * topPool.length)];
+  } else {
+    target = HANGUL_WORDS[Math.floor(Math.random() * HANGUL_WORDS.length)];
+  }
+
+  const distractors = [...HANGUL_WORDS]
     .filter((w) => w.firstSyllable !== target.firstSyllable)
+    .sort(() => Math.random() - 0.5)
     .slice(0, 2);
+
   const choices = [target, ...distractors].sort(() => Math.random() - 0.5);
   return { target, choices };
 }
 
 export const SoundCatchGame: React.FC<Props> = ({
   mode,
+  mastery,
+  caughtIds,
   customCharacters,
   onBack,
   onHome,
@@ -46,10 +71,12 @@ export const SoundCatchGame: React.FC<Props> = ({
   onCatch,
   onStarEarned,
 }) => {
-  const [round, setRound] = useState(() => buildRound());
+  const [round, setRound] = useState(() => buildRound(mode, mastery));
   const [wrongKey, setWrongKey] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [superCatch, setSuperCatch] = useState(false);
+  const [rewardCharIdx, setRewardCharIdx] = useState(0);
 
   const speakPrompt = (currentRound = round, currentMode = mode) => {
     if (currentMode === 'word') {
@@ -77,39 +104,52 @@ export const SoundCatchGame: React.FC<Props> = ({
       setSolved(true);
       setWrongKey(null);
       const nextStreak = streak + 1;
+      const isCombo = nextStreak % 3 === 0;
       setStreak(nextStreak);
+      setSuperCatch(isCombo);
+
       playFanfare();
       onMastery(round.target.firstSyllable, true);
       onMastery(round.target.word, true);
       onCatch(`word-${round.target.word}`);
-      const charIdx = streak % ROYAL_PINGS.length;
+
+      const lockedIdx = ROYAL_PINGS.findIndex((p) => !caughtIds.includes(p.id));
+      const charIdx =
+        lockedIdx >= 0 ? lockedIdx : (nextStreak - 1) % ROYAL_PINGS.length;
+      setRewardCharIdx(charIdx);
       onCatch(ROYAL_PINGS[charIdx].id);
-      onStarEarned(1);
-      void playVoiceQueue([round.target.word, ROYAL_THEME.praiseAudioKey]);
+      onStarEarned(isCombo ? 2 : 1);
+
+      void playVoiceQueue([
+        round.target.word,
+        isCombo ? 'catch_super' : ROYAL_THEME.praiseAudioKey,
+      ]);
 
       window.setTimeout(() => {
         setSolved(false);
-        const next = buildRound();
+        setSuperCatch(false);
+        const next = buildRound(mode, mastery);
         setRound(next);
         speakPrompt(next, mode);
-      }, 1900);
+      }, 2050);
     } else {
       setWrongKey(choice.word);
+      setStreak(0);
       playGentleRetry();
       onMastery(round.target.firstSyllable, false);
-      const spoken =
-        mode === 'word' ? choice.word : choice.firstSyllable;
+      const spoken = mode === 'word' ? choice.word : choice.firstSyllable;
       void playVoiceQueue([spoken, 'retry']);
       window.setTimeout(() => setWrongKey(null), 700);
     }
   };
 
   const guideChar = ROYAL_PINGS[streak % ROYAL_PINGS.length];
-  const rewardChar = ROYAL_PINGS[Math.max(0, streak - 1) % ROYAL_PINGS.length];
+  const rewardChar = ROYAL_PINGS[rewardCharIdx] ?? ROYAL_PINGS[0];
+  const comboHearts = solved && superCatch ? 3 : streak % 3;
 
   return (
     <div className="play-screen catch-play-screen">
-      {/* Minimal Top Bar: Back + Home + Streak */}
+      {/* Minimal Top Bar: Back + Home + 3-Heart Combo Gauge + Streak */}
       <header className="play-topbar">
         <div className="play-nav-group">
           <button
@@ -136,13 +176,29 @@ export const SoundCatchGame: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="play-mode-title">
-          {mode === 'word' ? '🎨 그림 보고 찾기' : '🔤 글자만 보고 찾기'}
+        <div className="combo-heart-bar" aria-label={`콤보 ${comboHearts} / 3`}>
+          <span className="combo-label">
+            {mode === 'review' ? '💝 복습 콤보' : '💖 캐치 콤보'}
+          </span>
+          <div className="combo-hearts-row">
+            {[1, 2, 3].map((step) => {
+              const lit = comboHearts >= step;
+              return (
+                <Heart
+                  key={step}
+                  size={20}
+                  fill={lit ? '#FF5C9E' : '#F6DCE8'}
+                  color={lit ? '#D93B7D' : '#E7B9CF'}
+                  className={lit ? 'combo-heart lit' : 'combo-heart'}
+                />
+              );
+            })}
+          </div>
         </div>
 
         <div className="streak-pill">
           <Sparkles size={16} />
-          <span>연속 {streak}개</span>
+          <span>연속 {streak}</span>
         </div>
       </header>
 
@@ -163,7 +219,11 @@ export const SoundCatchGame: React.FC<Props> = ({
             </div>
             <div className="heart-speaker-copy">
               <strong>소리 다시 듣기</strong>
-              <span>잘 듣고 맞는 카드를 톡 눌러요!</span>
+              <span>
+                {mode === 'review'
+                  ? '헷갈렸던 글자! 3개 맞히면 슈퍼 캐치!'
+                  : '3개 연속 맞히면 슈퍼 로열핑 캐치!'}
+              </span>
             </div>
           </button>
         </div>
@@ -206,16 +266,21 @@ export const SoundCatchGame: React.FC<Props> = ({
 
       {solved && (
         <div className="catch-overlay">
-          <div className="catch-toast-card">
+          <div className="catch-toast-card cube-burst">
+            <div className="burst-sparkles">
+              {superCatch ? '👑 💖 슈퍼 콤보 캐치! 💖 👑' : '✨ 💖 반짝 캐치! 💖 ✨'}
+            </div>
             <CharacterAvatar
               character={rewardChar}
               override={customCharacters[rewardChar.id]}
-              size={84}
+              size={92}
             />
             <div className="catch-toast-copy">
-              <div className="catch-badge">{ROYAL_THEME.catchPhrase}</div>
+              <div className="catch-badge">
+                {superCatch ? '슈퍼 하트 콤보 보너스! (+2⭐)' : ROYAL_THEME.catchPhrase}
+              </div>
               <div className="catch-title">
-                {round.target.emoji} {round.target.word} 정답!
+                {round.target.emoji} {round.target.word} 정답! ({rewardChar.name})
               </div>
             </div>
           </div>

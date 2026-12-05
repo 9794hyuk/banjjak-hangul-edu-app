@@ -236,5 +236,8 @@ export const AUDIO_MANIFEST: Record<string, string> = {
   "fairy1_p4": "/audio/fairy1_p4.mp3",
   "fairy2_p1": "/audio/fairy2_p1.mp3",
   "fairy2_p2": "/audio/fairy2_p2.mp3",
-  "fairy2_p3": "/audio/fairy2_p3.mp3"
+  "fairy2_p3": "/audio/fairy2_p3.mp3",
+  "catch_super": "/audio/catch_super.mp3",
+  "hint_ping": "/audio/hint_ping.mp3",
+  "partner_hi": "/audio/partner_hi.mp3"
 };

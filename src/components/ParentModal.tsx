@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   Cloud,
+  Download,
+  FolderUp,
+  Images,
+  RotateCcw,
   Sparkles,
   Trash2,
   Upload,
@@ -10,6 +14,13 @@ import {
 } from 'lucide-react';
 import type { AppState } from '../types/edu';
 import { ROYAL_PINGS } from '../data/themes';
+import {
+  compressImageFileToDataUrl,
+  exportCustomPackJson,
+  inferCharacterNameFromFilename,
+  parseCustomPackJson,
+} from '../services/imagePack';
+import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   state: AppState;
@@ -27,6 +38,7 @@ export const ParentModal: React.FC<Props> = ({
   const [unlocked, setUnlocked] = useState(false);
   const [gateAnswer, setGateAnswer] = useState('');
   const [tab, setTab] = useState<'report' | 'custom' | 'cloud'>('report');
+  const [packNotice, setPackNotice] = useState<string | null>(null);
 
   const masteryList = Object.values(state.mastery).sort(
     (a, b) => b.lastPracticedAt - a.lastPracticedAt
@@ -36,22 +48,50 @@ export const ParentModal: React.FC<Props> = ({
     (m) => m.correct >= 2 && m.wrong === 0
   );
 
-  const handleImageUpload = (charId: string, file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
+  const handleImageUpload = async (charId: string, file: File) => {
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
       const existing = state.customCharacters[charId];
+      const inferredName = inferCharacterNameFromFilename(file.name);
       onUpdate({
         customCharacters: {
           ...state.customCharacters,
           [charId]: {
-            name: existing?.name || '',
+            name: existing?.name || inferredName,
             imageDataUrl: dataUrl,
           },
         },
       });
-    };
-    reader.readAsDataURL(file);
+      setPackNotice('이미지가 적용되었어요!');
+    } catch {
+      setPackNotice('이미지 변환에 실패했어요.');
+    }
+  };
+
+  const handleBulkUpload = async (files: FileList) => {
+    const fileArr = Array.from(files).slice(0, ROYAL_PINGS.length);
+    if (!fileArr.length) return;
+    const nextOverrides = { ...state.customCharacters };
+
+    for (let i = 0; i < fileArr.length; i++) {
+      const f = fileArr[i];
+      const targetSlot = ROYAL_PINGS[i];
+      try {
+        const dataUrl = await compressImageFileToDataUrl(f);
+        const inferred = inferCharacterNameFromFilename(f.name);
+        nextOverrides[targetSlot.id] = {
+          name: inferred || nextOverrides[targetSlot.id]?.name || '',
+          imageDataUrl: dataUrl,
+        };
+      } catch {
+        // Ignore unreadable image file
+      }
+    }
+
+    onUpdate({ customCharacters: nextOverrides });
+    setPackNotice(
+      `사진 ${fileArr.length}장을 우리 집 티니핑 팩으로 한 번에 적용했어요!`
+    );
   };
 
   const handleCustomNameChange = (charId: string, name: string) => {
@@ -65,6 +105,40 @@ export const ParentModal: React.FC<Props> = ({
         },
       },
     });
+  };
+
+  const handleResetSlot = (charId: string) => {
+    const next = { ...state.customCharacters };
+    delete next[charId];
+    onUpdate({ customCharacters: next });
+    setPackNotice('기본 로열핑 이미지로 되돌렸어요.');
+  };
+
+  const handleExportPack = () => {
+    const json = exportCustomPackJson(state.customCharacters);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'banjjak-ping-photo-pack.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    setPackNotice('사진팩 백업 파일(JSON)을 저장했어요!');
+  };
+
+  const handleImportPack = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parseCustomPackJson(text);
+      if (!parsed) {
+        setPackNotice('올바른 사진팩 JSON 파일이 아닙니다.');
+        return;
+      }
+      onUpdate({ customCharacters: parsed });
+      setPackNotice('사진팩을 성공적으로 불러왔어요!');
+    } catch {
+      setPackNotice('파일을 읽지 못했어요.');
+    }
   };
 
   return (
@@ -127,7 +201,7 @@ export const ParentModal: React.FC<Props> = ({
                 className={`parent-tab ${tab === 'custom' ? 'active' : ''}`}
                 onClick={() => setTab('custom')}
               >
-                <UserCheck size={16} /> 아이·캐릭터 커스텀
+                <UserCheck size={16} /> 우리 집 티니핑 사진팩
               </button>
               <button
                 className={`parent-tab ${tab === 'cloud' ? 'active' : ''}`}
@@ -217,16 +291,68 @@ export const ParentModal: React.FC<Props> = ({
 
                   <div className="field-block">
                     <label className="field-label">
-                      우리 집 전용 로열핑 커스텀 ✨
+                      💖 우리 집 티니핑 사진팩 (기기 로컬 저장)
                     </label>
                     <p className="muted-note">
-                      집에서 쓸 때는 아이가 좋아하는 캐릭터 사진과 이름을 올려 바꿀 수 있어요. 이미지는 기기에만 저장됩니다.
+                      저장해 두신 티니핑 사진을 올리면 홈·카드·합체·동화책·도감 전체가 해당 캐릭터로 바로 바뀝니다! (파일명 예: <code>하츄핑.png</code> → 이름 자동 입력)
                     </p>
+
+                    <div className="pack-bulk-toolbar">
+                      <label className="btn-bulk-upload">
+                        <Images size={16} />
+                        <span>티니핑 사진 여러 장 한꺼번에 올리기</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          hidden
+                          onChange={(e) => {
+                            if (e.target.files?.length) {
+                              void handleBulkUpload(e.target.files);
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+
+                      <div className="pack-backup-row">
+                        <button
+                          type="button"
+                          className="btn-pack-io"
+                          onClick={handleExportPack}
+                        >
+                          <Download size={14} /> 백업 (JSON)
+                        </button>
+                        <label className="btn-pack-io">
+                          <FolderUp size={14} /> 불러오기
+                          <input
+                            type="file"
+                            accept="application/json,.json"
+                            hidden
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleImportPack(f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {packNotice && (
+                      <div className="pack-notice-pill">{packNotice}</div>
+                    )}
+
                     <div className="custom-char-list">
                       {ROYAL_PINGS.map((char) => {
                         const ov = state.customCharacters[char.id];
                         return (
                           <div key={char.id} className="custom-char-row">
+                            <CharacterAvatar
+                              character={char}
+                              override={ov}
+                              size={40}
+                            />
                             <input
                               type="text"
                               className="text-input sm"
@@ -237,17 +363,29 @@ export const ParentModal: React.FC<Props> = ({
                               }
                             />
                             <label className="btn-upload">
-                              <Upload size={15} /> 이미지
+                              <Upload size={14} /> 사진
                               <input
                                 type="file"
                                 accept="image/*"
                                 hidden
                                 onChange={(e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleImageUpload(char.id, f);
+                                  if (f) void handleImageUpload(char.id, f);
+                                  e.target.value = '';
                                 }}
                               />
                             </label>
+                            {ov && (
+                              <button
+                                type="button"
+                                className="btn-slot-reset"
+                                onClick={() => handleResetSlot(char.id)}
+                                title="기본으로 되돌리기"
+                                aria-label="기본으로 되돌리기"
+                              >
+                                <RotateCcw size={14} />
+                              </button>
+                            )}
                           </div>
                         );
                       })}

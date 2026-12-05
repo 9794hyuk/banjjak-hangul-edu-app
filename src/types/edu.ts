@@ -9,7 +9,7 @@ export type ScreenId =
   | 'collection';
 
 export type CombineStage = 'step1' | 'step2' | 'free';
-export type CatchMode = 'word' | 'syllable';
+export type CatchMode = 'word' | 'syllable' | 'review';
 
 export type WordCategory =
   | '동물'
@@ -89,6 +89,7 @@ export interface CustomCharacterOverride {
 
 export interface AppState {
   childName: string;
+  activePartnerId: string;
   caughtIds: string[];
   starsToday: number;
   dailyGoal: number;

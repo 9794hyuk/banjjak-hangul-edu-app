@@ -1,5 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Home, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Home,
+  Lightbulb,
+  RefreshCw,
+  RotateCcw,
+  Volume2,
+} from 'lucide-react';
 import {
   CONSONANTS,
   HANGUL_WORDS,
@@ -12,6 +19,7 @@ import type {
   CombineStage,
   CustomCharacterOverride,
   HangulWord,
+  RoyalPingCharacter,
 } from '../types/edu';
 import {
   playFanfare,
@@ -26,7 +34,9 @@ import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   stage: CombineStage;
+  caughtIds: string[];
   customCharacters: Record<string, CustomCharacterOverride>;
+  activePartner: RoyalPingCharacter;
   onBack: () => void;
   onHome: () => void;
   onMastery: (key: string, isCorrect: boolean) => void;
@@ -38,7 +48,9 @@ type FusionState = 'idle' | 'syllable_ok' | 'word_done' | 'wrong';
 
 export const CombineGame: React.FC<Props> = ({
   stage,
+  caughtIds,
   customCharacters,
+  activePartner,
   onBack,
   onHome,
   onMastery,
@@ -55,6 +67,8 @@ export const CombineGame: React.FC<Props> = ({
   const [fusionResult, setFusionResult] = useState<string | null>(null);
   const [fusionState, setFusionState] = useState<FusionState>('idle');
   const [dropActive, setDropActive] = useState(false);
+  const [hintChar, setHintChar] = useState<string | null>(null);
+  const [wrongStreak, setWrongStreak] = useState(0);
   const [toastInfo, setToastInfo] = useState<{
     badge: string;
     title: string;
@@ -71,6 +85,8 @@ export const CombineGame: React.FC<Props> = ({
   const syllableIdxRef = useRef<0 | 1>(0);
   const missionIdxRef = useRef<number>(0);
   const missionRef = useRef<HangulWord>(HANGUL_WORDS[0]);
+  const caughtIdsRef = useRef<string[]>(caughtIds);
+  const wrongStreakRef = useRef<number>(0);
 
   const currentMission = HANGUL_WORDS[missionIdx % HANGUL_WORDS.length];
 
@@ -82,6 +98,8 @@ export const CombineGame: React.FC<Props> = ({
     syllableIdxRef.current = activeSyllableIdx;
     missionIdxRef.current = missionIdx;
     missionRef.current = currentMission;
+    caughtIdsRef.current = caughtIds;
+    wrongStreakRef.current = wrongStreak;
   });
 
   const schedule = (fn: () => void, ms: number) => {
@@ -110,10 +128,13 @@ export const CombineGame: React.FC<Props> = ({
     setFusionResult(null);
     setFusionState('idle');
     fusionStateRef.current = 'idle';
+    setHintChar(null);
     if (!keepCompleted) {
       setActiveSyllableIdx(0);
       syllableIdxRef.current = 0;
       setCompletedSyllables([null, null]);
+      setWrongStreak(0);
+      wrongStreakRef.current = 0;
     }
   };
 
@@ -139,10 +160,32 @@ export const CombineGame: React.FC<Props> = ({
     return undefined;
   }, [stage]);
 
+  const pickNextCatchCharIdx = (fallbackIdx: number) => {
+    const lockedIdx = ROYAL_PINGS.findIndex(
+      (p) => !caughtIdsRef.current.includes(p.id)
+    );
+    return lockedIdx >= 0 ? lockedIdx : fallbackIdx % ROYAL_PINGS.length;
+  };
+
+  const computeNextHint = (m: HangulWord, sylIdx: 0 | 1) => {
+    const part = m.syllables[sylIdx];
+    return slotChoRef.current !== part.cho ? part.cho : part.jung;
+  };
+
+  const triggerHint = () => {
+    if (stage === 'free') return;
+    playSparkle();
+    const sylIdx = stage === 'step2' ? activeSyllableIdx : 0;
+    const targetChar = computeNextHint(currentMission, sylIdx);
+    setHintChar(targetChar);
+    void playVoiceQueue(['hint_ping']);
+  };
+
   const triggerAutoFusion = (cho: string, jung: string) => {
     const comp = composeHangul(cho, jung);
     if (!comp) return;
     setFusionResult(comp);
+    setHintChar(null);
 
     const st = stageRef.current;
     const m = missionRef.current;
@@ -153,10 +196,11 @@ export const CombineGame: React.FC<Props> = ({
       if (comp === target) {
         setFusionState('word_done');
         fusionStateRef.current = 'word_done';
+        setWrongStreak(0);
         playFanfare();
         onMastery(comp, true);
         onCatch(`word-${m.word}`);
-        const charIdx = curIdx % ROYAL_PINGS.length;
+        const charIdx = pickNextCatchCharIdx(curIdx);
         onCatch(ROYAL_PINGS[charIdx].id);
         onStarEarned(1);
 
@@ -165,7 +209,7 @@ export const CombineGame: React.FC<Props> = ({
           ROYAL_PINGS[charIdx].name;
         setToastInfo({
           badge: ROYAL_THEME.catchPhrase,
-          title: `${m.emoji} ${m.word}의 '${comp}' 완성! (${dispName})`,
+          title: `${m.emoji} ${m.word}의 '${comp}' 캐치! (${dispName})`,
           charIdx,
         });
         void playVoiceQueue([comp, m.word, ROYAL_THEME.praiseAudioKey]);
@@ -180,11 +224,16 @@ export const CombineGame: React.FC<Props> = ({
       } else {
         setFusionState('wrong');
         fusionStateRef.current = 'wrong';
+        const nextWrong = wrongStreakRef.current + 1;
+        setWrongStreak(nextWrong);
         playGentleRetry();
         onMastery(target, false);
         void playVoiceQueue([comp, 'retry']);
         schedule(() => {
           resetSlots(true);
+          if (nextWrong >= 2) {
+            setHintChar(m.syllables[0].cho);
+          }
         }, 1250);
       }
       return;
@@ -195,6 +244,7 @@ export const CombineGame: React.FC<Props> = ({
       const target = m.syllables[idx].target;
       if (comp === target) {
         onMastery(comp, true);
+        setWrongStreak(0);
         setCompletedSyllables((prev) => {
           const next: [string | null, string | null] = [...prev] as [
             string | null,
@@ -220,7 +270,7 @@ export const CombineGame: React.FC<Props> = ({
           playFanfare();
           onMastery(m.word, true);
           onCatch(`word-${m.word}`);
-          const charIdx = curIdx % ROYAL_PINGS.length;
+          const charIdx = pickNextCatchCharIdx(curIdx);
           onCatch(ROYAL_PINGS[charIdx].id);
           onStarEarned(2);
 
@@ -228,7 +278,7 @@ export const CombineGame: React.FC<Props> = ({
             customCharacters[ROYAL_PINGS[charIdx].id]?.name ||
             ROYAL_PINGS[charIdx].name;
           setToastInfo({
-            badge: '2단계 단어 완성! 🌟',
+            badge: '2단계 보석 캐치! 🌟',
             title: `${m.emoji} ${m.word} 완성! (${dispName})`,
             charIdx,
           });
@@ -245,11 +295,16 @@ export const CombineGame: React.FC<Props> = ({
       } else {
         setFusionState('wrong');
         fusionStateRef.current = 'wrong';
+        const nextWrong = wrongStreakRef.current + 1;
+        setWrongStreak(nextWrong);
         playGentleRetry();
         onMastery(target, false);
         void playVoiceQueue([comp, 'retry']);
         schedule(() => {
           resetSlots(true);
+          if (nextWrong >= 2) {
+            setHintChar(m.syllables[idx].cho);
+          }
         }, 1250);
       }
       return;
@@ -273,7 +328,11 @@ export const CombineGame: React.FC<Props> = ({
     }, 650);
   };
 
-  const applyBlockToSlot = (type: 'cho' | 'jung', char: string, hint: string) => {
+  const applyBlockToSlot = (
+    type: 'cho' | 'jung',
+    char: string,
+    hint: string
+  ) => {
     if (
       fusionStateRef.current === 'word_done' ||
       fusionStateRef.current === 'syllable_ok'
@@ -281,6 +340,9 @@ export const CombineGame: React.FC<Props> = ({
       return;
     }
     playSnap();
+    if (hintChar === char) {
+      setHintChar(null);
+    }
     const nextCho = type === 'cho' ? char : slotChoRef.current;
     const nextJung = type === 'jung' ? char : slotJungRef.current;
 
@@ -377,10 +439,10 @@ export const CombineGame: React.FC<Props> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const freeMatchedWord = useMemo(
-    () => (stage === 'free' && fusionResult ? findMatchingWord(fusionResult) : undefined),
-    [stage, fusionResult]
-  );
+  const freeMatchedWord =
+    stage === 'free' && fusionResult
+      ? findMatchingWord(fusionResult)
+      : undefined;
 
   const rewardChar =
     toastInfo !== null ? ROYAL_PINGS[toastInfo.charIdx] : ROYAL_PINGS[0];
@@ -395,9 +457,32 @@ export const CombineGame: React.FC<Props> = ({
     speakMission(HANGUL_WORDS[nextIdx], stage, 0);
   };
 
+  // Dynamic companion reaction inside the Heart-Jewel Cube
+  let cubeSpeech = '자음·모음을 쏙 넣어봐!';
+  if (fusionState === 'word_done') {
+    cubeSpeech = `와아! ${currentMission.word} 캐치 성공! 💖`;
+  } else if (fusionState === 'syllable_ok') {
+    cubeSpeech =
+      stage === 'step2'
+        ? '좋아! 이제 2번째 글자!'
+        : freeMatchedWord
+          ? `${freeMatchedWord.emoji} ${freeMatchedWord.word}!`
+          : '반짝! 합체 성공! ✨';
+  } else if (fusionState === 'wrong') {
+    cubeSpeech = '어라? 다시 한 번 해볼까?';
+  } else if (hintChar) {
+    cubeSpeech = `반짝이는 '${hintChar}'를 눌러봐!`;
+  } else if (slotCho && !slotJung) {
+    const choHint =
+      CONSONANTS.find((c) => c.char === slotCho)?.soundHint || slotCho;
+    cubeSpeech = `${choHint}! 이제 모음 차례야!`;
+  } else if (!slotCho && slotJung) {
+    cubeSpeech = `'${slotJung}'! 이제 자음을 찾아볼까?`;
+  }
+
   return (
     <div className="play-screen combine-play-screen">
-      {/* Minimal Play Top Bar: Back + Home + Mission Pill + Next Word */}
+      {/* Minimal Top Bar: Back + Home + Mission Pill + Hint & Next */}
       <header className="play-topbar">
         <div className="play-nav-group">
           <button
@@ -492,10 +577,20 @@ export const CombineGame: React.FC<Props> = ({
 
         <div className="play-right-group">
           {stage !== 'free' ? (
-            <button className="btn-next-word" onClick={handleNextWord}>
-              <RefreshCw size={16} />
-              <span>다른 단어</span>
-            </button>
+            <>
+              <button
+                className="btn-hint-pill"
+                onClick={triggerHint}
+                aria-label="힌트 보기"
+              >
+                <Lightbulb size={16} />
+                <span>힌트</span>
+              </button>
+              <button className="btn-next-word" onClick={handleNextWord}>
+                <RefreshCw size={15} />
+                <span>다른 단어</span>
+              </button>
+            </>
           ) : (
             <button
               className="btn-next-word"
@@ -514,7 +609,7 @@ export const CombineGame: React.FC<Props> = ({
 
       {/* Landscape 3-Column No-Scroll Fusion Board */}
       <div className="combine-board">
-        {/* Left: 14 Consonants with Korean Names (기역 ~ 히읗, ㅅ = 시옷) */}
+        {/* Left: 14 Consonants with Korean Names (ㅅ = 시옷) */}
         <section className="jamo-tray tray-cho" aria-label="자음">
           <div className="tray-header cho">자음</div>
           <div className="tile-grid-cho">
@@ -532,7 +627,9 @@ export const CombineGame: React.FC<Props> = ({
                     applyBlockToSlot('cho', item.char, item.soundHint);
                   }
                 }}
-                className={`jamo-tile cho ${slotCho === item.char ? 'selected' : ''}`}
+                className={`jamo-tile cho ${slotCho === item.char ? 'selected' : ''} ${
+                  hintChar === item.char ? 'hint-glow' : ''
+                }`}
               >
                 <span className="jamo-char">{item.char}</span>
                 <span className="jamo-hint">{item.soundHint}</span>
@@ -541,12 +638,21 @@ export const CombineGame: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* Center: Heart-Jewel Magic Fusion Dropzone */}
+        {/* Center: Royal Heart-Jewel Catch Cube with Live Companion Reaction */}
         <section
           ref={dropzoneRef}
           className={`fusion-dropzone ${dropActive ? 'drop-active' : ''}`}
-          aria-label="마법 합체 큐브"
+          aria-label="로열 보석 캐치 큐브"
         >
+          <div className="cube-companion-strip">
+            <CharacterAvatar
+              character={activePartner}
+              override={customCharacters[activePartner.id]}
+              size={48}
+            />
+            <div className="cube-speech-bubble">{cubeSpeech}</div>
+          </div>
+
           {stage === 'step2' && (
             <div className="word-progress-slots">
               {([0, 1] as const).map((idx) => {
@@ -589,19 +695,6 @@ export const CombineGame: React.FC<Props> = ({
               >
                 {fusionResult}
               </div>
-              <div
-                className={`fusion-status ${
-                  fusionState === 'wrong' ? 'wrong' : 'ok'
-                }`}
-              >
-                {fusionState === 'wrong'
-                  ? '다시 한 번 해볼까?'
-                  : stage === 'step2'
-                    ? '좋아! 이제 2번째 글자!'
-                    : freeMatchedWord
-                      ? `${freeMatchedWord.emoji} ${freeMatchedWord.word}!`
-                      : '✨ 합체 성공!'}
-              </div>
               {stage === 'free' && (
                 <button
                   className="btn-clear-slot"
@@ -616,11 +709,6 @@ export const CombineGame: React.FC<Props> = ({
             </div>
           ) : (
             <div className="fusion-empty-guide">
-              <div className="fusion-guide-label">
-                {stage === 'step2'
-                  ? `${activeSyllableIdx + 1}번째 글자 '${currentMission.syllables[activeSyllableIdx].target}'`
-                  : '여기로 쏙! 💖'}
-              </div>
               <div className="formula-row">
                 <button
                   type="button"
@@ -683,7 +771,9 @@ export const CombineGame: React.FC<Props> = ({
                     applyBlockToSlot('jung', item.char, item.soundHint);
                   }
                 }}
-                className={`jamo-tile jung ${slotJung === item.char ? 'selected' : ''}`}
+                className={`jamo-tile jung ${slotJung === item.char ? 'selected' : ''} ${
+                  hintChar === item.char ? 'hint-glow' : ''
+                }`}
               >
                 <span className="jamo-char">{item.char}</span>
                 <span className="jamo-hint">{item.soundHint}</span>
@@ -693,14 +783,15 @@ export const CombineGame: React.FC<Props> = ({
         </section>
       </div>
 
-      {/* Absolute Overlay Celebration Modal */}
+      {/* Absolute Overlay Heart-Cube Catch Celebration */}
       {toastInfo && (
         <div className="catch-overlay">
-          <div className="catch-toast-card">
+          <div className="catch-toast-card cube-burst">
+            <div className="burst-sparkles">💖 ✨ 👑 ✨ 💖</div>
             <CharacterAvatar
               character={rewardChar}
               override={customCharacters[rewardChar.id]}
-              size={84}
+              size={92}
             />
             <div className="catch-toast-copy">
               <div className="catch-badge">{toastInfo.badge}</div>
