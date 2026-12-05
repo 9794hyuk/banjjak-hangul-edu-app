@@ -1,18 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Volume2, RotateCcw, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Home, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import {
   CONSONANTS,
   HANGUL_WORDS,
   VOWELS,
-  WORD_CATEGORIES,
   composeHangul,
   findMatchingWord,
 } from '../data/hangulCurriculum';
+import { ROYAL_PINGS, ROYAL_THEME } from '../data/themes';
 import type {
+  CombineStage,
   CustomCharacterOverride,
   HangulWord,
-  ThemeConfig,
-  WordCategory,
 } from '../types/edu';
 import {
   playFanfare,
@@ -26,31 +25,31 @@ import {
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
-  theme: ThemeConfig;
+  stage: CombineStage;
   customCharacters: Record<string, CustomCharacterOverride>;
+  onBack: () => void;
+  onHome: () => void;
   onMastery: (key: string, isCorrect: boolean) => void;
   onCatch: (itemId: string) => void;
   onStarEarned: (count?: number) => void;
 }
 
-type CombineStage = 'step1' | 'step2' | 'free';
 type FusionState = 'idle' | 'syllable_ok' | 'word_done' | 'wrong';
 
 export const CombineGame: React.FC<Props> = ({
-  theme,
+  stage,
   customCharacters,
+  onBack,
+  onHome,
   onMastery,
   onCatch,
   onStarEarned,
 }) => {
-  const [combineStage, setCombineStage] = useState<CombineStage>('step1');
-  const [wordCategory, setWordCategory] = useState<'전체' | WordCategory>('전체');
   const [missionIdx, setMissionIdx] = useState(0);
   const [activeSyllableIdx, setActiveSyllableIdx] = useState<0 | 1>(0);
-  const [completedSyllables, setCompletedSyllables] = useState<[string | null, string | null]>([
-    null,
-    null,
-  ]);
+  const [completedSyllables, setCompletedSyllables] = useState<
+    [string | null, string | null]
+  >([null, null]);
   const [slotCho, setSlotCho] = useState<string | null>(null);
   const [slotJung, setSlotJung] = useState<string | null>(null);
   const [fusionResult, setFusionResult] = useState<string | null>(null);
@@ -65,30 +64,25 @@ export const CombineGame: React.FC<Props> = ({
   const dropzoneRef = useRef<HTMLDivElement | null>(null);
   const timersRef = useRef<number[]>([]);
 
-  // Refs to ensure pointerup closures always read fresh values
   const slotChoRef = useRef<string | null>(null);
   const slotJungRef = useRef<string | null>(null);
   const fusionStateRef = useRef<FusionState>('idle');
-  const stageRef = useRef<CombineStage>('step1');
+  const stageRef = useRef<CombineStage>(stage);
   const syllableIdxRef = useRef<0 | 1>(0);
+  const missionIdxRef = useRef<number>(0);
   const missionRef = useRef<HangulWord>(HANGUL_WORDS[0]);
-  const poolLenRef = useRef<number>(HANGUL_WORDS.length);
 
-  slotChoRef.current = slotCho;
-  slotJungRef.current = slotJung;
-  fusionStateRef.current = fusionState;
-  stageRef.current = combineStage;
-  syllableIdxRef.current = activeSyllableIdx;
+  const currentMission = HANGUL_WORDS[missionIdx % HANGUL_WORDS.length];
 
-  const pool = useMemo(() => {
-    if (wordCategory === '전체') return HANGUL_WORDS;
-    const filtered = HANGUL_WORDS.filter((w) => w.category === wordCategory);
-    return filtered.length ? filtered : HANGUL_WORDS;
-  }, [wordCategory]);
-
-  const currentMission = pool[missionIdx % pool.length];
-  missionRef.current = currentMission;
-  poolLenRef.current = pool.length;
+  useEffect(() => {
+    slotChoRef.current = slotCho;
+    slotJungRef.current = slotJung;
+    fusionStateRef.current = fusionState;
+    stageRef.current = stage;
+    syllableIdxRef.current = activeSyllableIdx;
+    missionIdxRef.current = missionIdx;
+    missionRef.current = currentMission;
+  });
 
   const schedule = (fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
@@ -136,15 +130,14 @@ export const CombineGame: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (combineStage !== 'free') {
+    if (stage !== 'free') {
       const id = window.setTimeout(() => {
-        speakMission(currentMission, combineStage, 0);
-      }, 240);
+        speakMission(missionRef.current, stage, 0);
+      }, 220);
       return () => window.clearTimeout(id);
     }
     return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combineStage, wordCategory]);
+  }, [stage]);
 
   const triggerAutoFusion = (cho: string, jung: string) => {
     const comp = composeHangul(cho, jung);
@@ -153,6 +146,7 @@ export const CombineGame: React.FC<Props> = ({
 
     const st = stageRef.current;
     const m = missionRef.current;
+    const curIdx = missionIdxRef.current;
 
     if (st === 'step1') {
       const target = m.syllables[0].target;
@@ -162,28 +156,27 @@ export const CombineGame: React.FC<Props> = ({
         playFanfare();
         onMastery(comp, true);
         onCatch(`word-${m.word}`);
-        const charIdx = missionIdx % theme.characters.length;
-        onCatch(theme.characters[charIdx].id);
+        const charIdx = curIdx % ROYAL_PINGS.length;
+        onCatch(ROYAL_PINGS[charIdx].id);
         onStarEarned(1);
 
         const dispName =
-          customCharacters[theme.characters[charIdx].id]?.name ||
-          theme.characters[charIdx].name;
+          customCharacters[ROYAL_PINGS[charIdx].id]?.name ||
+          ROYAL_PINGS[charIdx].name;
         setToastInfo({
-          badge: theme.catchPhrase,
-          title: `${m.emoji} ${m.word}의 '${comp}' 성공! (${dispName} 도감)`,
+          badge: ROYAL_THEME.catchPhrase,
+          title: `${m.emoji} ${m.word}의 '${comp}' 완성! (${dispName})`,
           charIdx,
         });
-        void playVoiceQueue([comp, m.word, theme.praiseAudioKey]);
+        void playVoiceQueue([comp, m.word, ROYAL_THEME.praiseAudioKey]);
 
         schedule(() => {
           setToastInfo(null);
-          const nextIdx = (missionIdx + 1) % poolLenRef.current;
+          const nextIdx = (curIdx + 1) % HANGUL_WORDS.length;
           setMissionIdx(nextIdx);
           resetSlots(false);
-          const nextWord = pool[nextIdx % pool.length];
-          speakMission(nextWord, 'step1', 0);
-        }, 2200);
+          speakMission(HANGUL_WORDS[nextIdx], 'step1', 0);
+        }, 2100);
       } else {
         setFusionState('wrong');
         fusionStateRef.current = 'wrong';
@@ -192,7 +185,7 @@ export const CombineGame: React.FC<Props> = ({
         void playVoiceQueue([comp, 'retry']);
         schedule(() => {
           resetSlots(true);
-        }, 1300);
+        }, 1250);
       }
       return;
     }
@@ -220,35 +213,34 @@ export const CombineGame: React.FC<Props> = ({
             setActiveSyllableIdx(1);
             syllableIdxRef.current = 1;
             resetSlots(true);
-          }, 1200);
+          }, 1150);
         } else {
           setFusionState('word_done');
           fusionStateRef.current = 'word_done';
           playFanfare();
           onMastery(m.word, true);
           onCatch(`word-${m.word}`);
-          const charIdx = missionIdx % theme.characters.length;
-          onCatch(theme.characters[charIdx].id);
+          const charIdx = curIdx % ROYAL_PINGS.length;
+          onCatch(ROYAL_PINGS[charIdx].id);
           onStarEarned(2);
 
           const dispName =
-            customCharacters[theme.characters[charIdx].id]?.name ||
-            theme.characters[charIdx].name;
+            customCharacters[ROYAL_PINGS[charIdx].id]?.name ||
+            ROYAL_PINGS[charIdx].name;
           setToastInfo({
             badge: '2단계 단어 완성! 🌟',
-            title: `${m.emoji} ${m.word} 완성! (${dispName} 도감)`,
+            title: `${m.emoji} ${m.word} 완성! (${dispName})`,
             charIdx,
           });
           void playVoiceQueue([comp, m.word, 'praise_great']);
 
           schedule(() => {
             setToastInfo(null);
-            const nextIdx = (missionIdx + 1) % poolLenRef.current;
+            const nextIdx = (curIdx + 1) % HANGUL_WORDS.length;
             setMissionIdx(nextIdx);
             resetSlots(false);
-            const nextWord = pool[nextIdx % pool.length];
-            speakMission(nextWord, 'step2', 0);
-          }, 2350);
+            speakMission(HANGUL_WORDS[nextIdx], 'step2', 0);
+          }, 2250);
         }
       } else {
         setFusionState('wrong');
@@ -258,7 +250,7 @@ export const CombineGame: React.FC<Props> = ({
         void playVoiceQueue([comp, 'retry']);
         schedule(() => {
           resetSlots(true);
-        }, 1300);
+        }, 1250);
       }
       return;
     }
@@ -385,200 +377,147 @@ export const CombineGame: React.FC<Props> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const freeMatchedWord =
-    combineStage === 'free' && fusionResult ? findMatchingWord(fusionResult) : undefined;
+  const freeMatchedWord = useMemo(
+    () => (stage === 'free' && fusionResult ? findMatchingWord(fusionResult) : undefined),
+    [stage, fusionResult]
+  );
+
   const rewardChar =
-    toastInfo !== null ? theme.characters[toastInfo.charIdx] : theme.characters[0];
+    toastInfo !== null ? ROYAL_PINGS[toastInfo.charIdx] : ROYAL_PINGS[0];
+
+  const handleNextWord = () => {
+    playPop();
+    clearTimers();
+    setToastInfo(null);
+    const nextIdx = (missionIdx + 1) % HANGUL_WORDS.length;
+    setMissionIdx(nextIdx);
+    resetSlots(false);
+    speakMission(HANGUL_WORDS[nextIdx], stage, 0);
+  };
 
   return (
-    <div className="game-stage">
-      {/* Stage selector + Skip */}
-      <div className="sub-toolbar">
-        <div className="pill-tabs" role="tablist" aria-label="합체 단계">
+    <div className="play-screen combine-play-screen">
+      {/* Minimal Play Top Bar: Back + Home + Mission Pill + Next Word */}
+      <header className="play-topbar">
+        <div className="play-nav-group">
           <button
-            className={`pill-tab ${combineStage === 'step1' ? 'active' : ''}`}
+            className="btn-nav-circle"
             onClick={() => {
+              stopAllSpeech();
               playPop();
-              clearTimers();
-              setToastInfo(null);
-              setCombineStage('step1');
-              resetSlots(false);
+              onBack();
             }}
+            aria-label="뒤로가기"
           >
-            1단계 · 한 글자 합체
+            <ArrowLeft size={22} />
           </button>
           <button
-            className={`pill-tab ${combineStage === 'step2' ? 'active' : ''}`}
+            className="btn-nav-circle home"
             onClick={() => {
+              stopAllSpeech();
               playPop();
-              clearTimers();
-              setToastInfo(null);
-              setCombineStage('step2');
-              resetSlots(false);
+              onHome();
             }}
+            aria-label="홈으로"
           >
-            2단계 · 두 글자 단어 합체 ⭐
-          </button>
-          <button
-            className={`pill-tab ${combineStage === 'free' ? 'active' : ''}`}
-            onClick={() => {
-              playPop();
-              clearTimers();
-              setToastInfo(null);
-              setCombineStage('free');
-              resetSlots(false);
-            }}
-          >
-            🧪 자유 실험실
+            <Home size={20} />
           </button>
         </div>
 
-        <div className="toolbar-right-group">
-          {combineStage !== 'free' && (
+        {stage === 'step1' && (
+          <button
+            className="mission-pill-btn"
+            onClick={() => speakMission(currentMission, 'step1', 0)}
+          >
+            <span className="mission-pill-emoji">{currentMission.emoji}</span>
+            <span className="mission-pill-text">
+              {currentMission.word}의{' '}
+              <strong className="mission-target-chip">
+                {currentMission.syllables[0].target}
+              </strong>{' '}
+              합체!
+            </span>
+            <span className="mission-pill-audio">
+              <Volume2 size={18} />
+            </span>
+          </button>
+        )}
+
+        {stage === 'step2' && (
+          <button
+            className="mission-pill-btn"
+            onClick={() =>
+              speakMission(currentMission, 'step2', activeSyllableIdx)
+            }
+          >
+            <span className="mission-pill-emoji">{currentMission.emoji}</span>
+            <span className="mission-pill-text">
+              {currentMission.word}:{' '}
+              <strong
+                className={`mission-syl-pill ${
+                  completedSyllables[0]
+                    ? 'done'
+                    : activeSyllableIdx === 0
+                      ? 'current'
+                      : ''
+                }`}
+              >
+                {currentMission.syllables[0].target}
+              </strong>
+              {' + '}
+              <strong
+                className={`mission-syl-pill ${
+                  completedSyllables[1]
+                    ? 'done'
+                    : activeSyllableIdx === 1
+                      ? 'current'
+                      : ''
+                }`}
+              >
+                {currentMission.syllables[1].target}
+              </strong>
+            </span>
+            <span className="mission-pill-audio">
+              <Volume2 size={18} />
+            </span>
+          </button>
+        )}
+
+        {stage === 'free' && (
+          <div className="mission-pill-btn static">
+            <span className="mission-pill-emoji">🪄</span>
+            <span className="mission-pill-text">자유 마법 큐브 놀이터</span>
+          </div>
+        )}
+
+        <div className="play-right-group">
+          {stage !== 'free' ? (
+            <button className="btn-next-word" onClick={handleNextWord}>
+              <RefreshCw size={16} />
+              <span>다른 단어</span>
+            </button>
+          ) : (
             <button
-              className="btn-skip-word"
+              className="btn-next-word"
               onClick={() => {
                 playPop();
                 clearTimers();
-                setToastInfo(null);
-                const nextIdx = (missionIdx + 1) % pool.length;
-                setMissionIdx(nextIdx);
                 resetSlots(false);
-                speakMission(pool[nextIdx % pool.length], combineStage, 0);
               }}
             >
-              <RefreshCw size={15} /> 다른 단어 ({pool.length}개)
+              <RotateCcw size={16} />
+              <span>비우기</span>
             </button>
           )}
-          <button
-            className="btn-icon-soft"
-            onClick={() => {
-              playPop();
-              clearTimers();
-              resetSlots(combineStage === 'step2');
-            }}
-            title="비우기"
-            aria-label="슬롯 비우기"
-          >
-            <RotateCcw size={18} />
-          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Category Filter Strip (102 Words!) */}
-      {combineStage !== 'free' && (
-        <div className="category-strip" role="group" aria-label="단어 주제 필터">
-          {WORD_CATEGORIES.map((cat) => {
-            const count =
-              cat === '전체'
-                ? HANGUL_WORDS.length
-                : HANGUL_WORDS.filter((w) => w.category === cat).length;
-            const active = wordCategory === cat;
-            return (
-              <button
-                key={cat}
-                className={`cat-pill ${active ? 'active' : ''}`}
-                onClick={() => {
-                  playPop();
-                  clearTimers();
-                  setToastInfo(null);
-                  setWordCategory(cat);
-                  setMissionIdx(0);
-                  resetSlots(false);
-                }}
-              >
-                {cat} ({count})
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Mission Prompt Banner */}
-      {combineStage === 'step1' && (
-        <button
-          className="mission-banner"
-          onClick={() => speakMission(currentMission, 'step1', 0)}
-        >
-          <div className="mission-left">
-            <span className="mission-emoji">{currentMission.emoji}</span>
-            <div className="mission-text-col">
-              <span className="mission-sub">
-                1단계 · {currentMission.category} ({(missionIdx % pool.length) + 1}/{pool.length})
-              </span>
-              <span className="mission-main">
-                {currentMission.word}의{' '}
-                <strong className="mission-target-pill">
-                  {currentMission.syllables[0].target}
-                </strong>{' '}
-                글자를 합체해줘!
-              </span>
-            </div>
-          </div>
-          <span className="mission-speak-pill">
-            <Volume2 size={16} /> 듣기
-          </span>
-        </button>
-      )}
-
-      {combineStage === 'step2' && (
-        <button
-          className="mission-banner"
-          onClick={() => speakMission(currentMission, 'step2', activeSyllableIdx)}
-        >
-          <div className="mission-left">
-            <span className="mission-emoji">{currentMission.emoji}</span>
-            <div className="mission-text-col">
-              <span className="mission-sub">
-                2단계 단어 완성 · {currentMission.category} ({(missionIdx % pool.length) + 1}/
-                {pool.length})
-              </span>
-              <span className="mission-main">
-                {currentMission.word} 만들기:{' '}
-                <strong
-                  className={`mission-syl-badge ${
-                    completedSyllables[0]
-                      ? 'done'
-                      : activeSyllableIdx === 0
-                        ? 'current'
-                        : ''
-                  }`}
-                >
-                  {currentMission.syllables[0].target}
-                </strong>
-                {' + '}
-                <strong
-                  className={`mission-syl-badge ${
-                    completedSyllables[1]
-                      ? 'done'
-                      : activeSyllableIdx === 1
-                        ? 'current'
-                        : ''
-                  }`}
-                >
-                  {currentMission.syllables[1].target}
-                </strong>
-              </span>
-            </div>
-          </div>
-          <span className="mission-speak-pill">
-            <Volume2 size={16} /> 듣기
-          </span>
-        </button>
-      )}
-
-      {combineStage === 'free' && (
-        <div className="free-mode-banner">
-          🧪 자유 실험실: 자음 14개 · 모음 10개를 가운데 마법 큐브로 끌어다 놓거나 톡 눌러보세요!
-        </div>
-      )}
-
-      {/* Main 3-Column Magnetic Fusion Board */}
-      <div className="combine-grid">
-        {/* Left: All 14 Basic Consonants */}
-        <div className="block-tray tray-cho">
-          <div className="tray-label cho">자음 14개 (드래그 / 톡!)</div>
-          <div className="tile-grid-14">
+      {/* Landscape 3-Column No-Scroll Fusion Board */}
+      <div className="combine-board">
+        {/* Left: 14 Consonants with Korean Names (기역 ~ 히읗, ㅅ = 시옷) */}
+        <section className="jamo-tray tray-cho" aria-label="자음">
+          <div className="tray-header cho">자음</div>
+          <div className="tile-grid-cho">
             {CONSONANTS.map((item) => (
               <div
                 key={item.char}
@@ -593,21 +532,22 @@ export const CombineGame: React.FC<Props> = ({
                     applyBlockToSlot('cho', item.char, item.soundHint);
                   }
                 }}
-                className={`jamo-tile cho compact ${slotCho === item.char ? 'selected' : ''}`}
+                className={`jamo-tile cho ${slotCho === item.char ? 'selected' : ''}`}
               >
                 <span className="jamo-char">{item.char}</span>
                 <span className="jamo-hint">{item.soundHint}</span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Center: Empty Magnetic Fusion Dropzone */}
-        <div
+        {/* Center: Heart-Jewel Magic Fusion Dropzone */}
+        <section
           ref={dropzoneRef}
           className={`fusion-dropzone ${dropActive ? 'drop-active' : ''}`}
+          aria-label="마법 합체 큐브"
         >
-          {combineStage === 'step2' && (
+          {stage === 'step2' && (
             <div className="word-progress-slots">
               {([0, 1] as const).map((idx) => {
                 const doneChar = completedSyllables[idx];
@@ -615,7 +555,9 @@ export const CombineGame: React.FC<Props> = ({
                 return (
                   <div
                     key={idx}
-                    className={`progress-syl-box ${doneChar ? 'done' : isCur ? 'current' : 'waiting'}`}
+                    className={`progress-syl-box ${
+                      doneChar ? 'done' : isCur ? 'current' : 'waiting'
+                    }`}
                   >
                     {doneChar || idx + 1}
                   </div>
@@ -628,9 +570,11 @@ export const CombineGame: React.FC<Props> = ({
             <div className="fusion-result-wrap anim-fusion">
               <div className="fusion-done-emoji">{currentMission.emoji}</div>
               <div className="fusion-word-badge">
-                {combineStage === 'step2' ? currentMission.word : fusionResult}
+                {stage === 'step2' ? currentMission.word : fusionResult}
               </div>
-              <div className="fusion-status ok">🎉 {currentMission.word} 완성!</div>
+              <div className="fusion-status ok">
+                🎉 {currentMission.word} 완성!
+              </div>
             </div>
           ) : fusionResult ? (
             <div
@@ -638,55 +582,93 @@ export const CombineGame: React.FC<Props> = ({
                 fusionState === 'wrong' ? 'anim-wobble' : 'anim-fusion'
               }`}
             >
-              <div className={`fusion-orb-circle ${fusionState === 'wrong' ? 'wrong' : 'ok'}`}>
+              <div
+                className={`fusion-orb-circle ${
+                  fusionState === 'wrong' ? 'wrong' : 'ok'
+                }`}
+              >
                 {fusionResult}
               </div>
-              <div className={`fusion-status ${fusionState === 'wrong' ? 'wrong' : 'ok'}`}>
+              <div
+                className={`fusion-status ${
+                  fusionState === 'wrong' ? 'wrong' : 'ok'
+                }`}
+              >
                 {fusionState === 'wrong'
-                  ? '어라? 다시 합체해볼까!'
-                  : combineStage === 'step2'
+                  ? '다시 한 번 해볼까?'
+                  : stage === 'step2'
                     ? '좋아! 이제 2번째 글자!'
                     : freeMatchedWord
                       ? `${freeMatchedWord.emoji} ${freeMatchedWord.word}!`
                       : '✨ 합체 성공!'}
               </div>
-              {combineStage === 'free' && (
+              {stage === 'free' && (
                 <button
-                  className="btn-clear-free"
+                  className="btn-clear-slot"
                   onClick={() => {
                     playPop();
                     resetSlots(false);
                   }}
                 >
-                  🔄 비우고 다시 합체
+                  <RotateCcw size={14} /> 비우기
                 </button>
               )}
             </div>
           ) : (
             <div className="fusion-empty-guide">
               <div className="fusion-guide-label">
-                {combineStage === 'step2'
-                  ? `${activeSyllableIdx + 1}번째 글자 '${currentMission.syllables[activeSyllableIdx].target}' 합체하기 👇`
-                  : '여기에 끌어다 놓아요! 👇'}
+                {stage === 'step2'
+                  ? `${activeSyllableIdx + 1}번째 글자 '${currentMission.syllables[activeSyllableIdx].target}'`
+                  : '여기로 쏙! 💖'}
               </div>
               <div className="formula-row">
-                <div className={`slot-box cho ${slotCho ? 'filled' : ''}`}>
+                <button
+                  type="button"
+                  className={`slot-box cho ${slotCho ? 'filled' : ''}`}
+                  onClick={() => {
+                    if (slotCho) {
+                      playPop();
+                      setSlotCho(null);
+                      slotChoRef.current = null;
+                    }
+                  }}
+                >
                   {slotCho || '자음'}
-                </div>
+                </button>
                 <span className="plus-sign">+</span>
-                <div className={`slot-box jung ${slotJung ? 'filled' : ''}`}>
+                <button
+                  type="button"
+                  className={`slot-box jung ${slotJung ? 'filled' : ''}`}
+                  onClick={() => {
+                    if (slotJung) {
+                      playPop();
+                      setSlotJung(null);
+                      slotJungRef.current = null;
+                    }
+                  }}
+                >
                   {slotJung || '모음'}
-                </div>
+                </button>
               </div>
-              <div className="fusion-guide-sub">둘 다 넣으면 마법처럼 쾅! 합쳐져요</div>
+              {(slotCho || slotJung) && (
+                <button
+                  className="btn-clear-slot"
+                  onClick={() => {
+                    playPop();
+                    resetSlots(stage === 'step2');
+                  }}
+                >
+                  <RotateCcw size={14} /> 다시 고르기
+                </button>
+              )}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Right: All 10 Basic Vowels */}
-        <div className="block-tray tray-jung">
-          <div className="tray-label jung">모음 10개 (드래그 / 톡!)</div>
-          <div className="tile-grid-10">
+        {/* Right: 10 Basic Vowels */}
+        <section className="jamo-tray tray-jung" aria-label="모음">
+          <div className="tray-header jung">모음</div>
+          <div className="tile-grid-jung">
             {VOWELS.map((item) => (
               <div
                 key={item.char}
@@ -701,27 +683,29 @@ export const CombineGame: React.FC<Props> = ({
                     applyBlockToSlot('jung', item.char, item.soundHint);
                   }
                 }}
-                className={`jamo-tile jung compact ${slotJung === item.char ? 'selected' : ''}`}
+                className={`jamo-tile jung ${slotJung === item.char ? 'selected' : ''}`}
               >
                 <span className="jamo-char">{item.char}</span>
                 <span className="jamo-hint">{item.soundHint}</span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* Catch Celebration Toast */}
+      {/* Absolute Overlay Celebration Modal */}
       {toastInfo && (
-        <div className="catch-toast">
-          <CharacterAvatar
-            character={rewardChar}
-            override={customCharacters[rewardChar.id]}
-            size={80}
-          />
-          <div>
-            <div className="catch-badge">{toastInfo.badge}</div>
-            <div className="catch-title">{toastInfo.title}</div>
+        <div className="catch-overlay">
+          <div className="catch-toast-card">
+            <CharacterAvatar
+              character={rewardChar}
+              override={customCharacters[rewardChar.id]}
+              size={84}
+            />
+            <div className="catch-toast-copy">
+              <div className="catch-badge">{toastInfo.badge}</div>
+              <div className="catch-title">{toastInfo.title}</div>
+            </div>
           </div>
         </div>
       )}

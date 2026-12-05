@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
-import { X, Upload, Sparkles, Cloud, BarChart3, UserCheck, Trash2 } from 'lucide-react';
+import {
+  BarChart3,
+  Cloud,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import type { AppState } from '../types/edu';
-import { THEMES } from '../data/themes';
+import { ROYAL_PINGS } from '../data/themes';
 
 interface Props {
   state: AppState;
@@ -16,7 +24,6 @@ export const ParentModal: React.FC<Props> = ({
   onClose,
   onResetProgress,
 }) => {
-  // Simple parent math gate to prevent 4-year-old accidental taps
   const [unlocked, setUnlocked] = useState(false);
   const [gateAnswer, setGateAnswer] = useState('');
   const [tab, setTab] = useState<'report' | 'custom' | 'cloud'>('report');
@@ -25,7 +32,9 @@ export const ParentModal: React.FC<Props> = ({
     (a, b) => b.lastPracticedAt - a.lastPracticedAt
   );
   const confusedItems = masteryList.filter((m) => m.wrong > 0);
-  const masteredItems = masteryList.filter((m) => m.correct >= 2 && m.wrong === 0);
+  const masteredItems = masteryList.filter(
+    (m) => m.correct >= 2 && m.wrong === 0
+  );
 
   const handleImageUpload = (charId: string, file: File) => {
     const reader = new FileReader();
@@ -59,18 +68,29 @@ export const ParentModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="부모님 설정">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="부모님 설정"
+    >
       <div className="parent-modal">
         <div className="modal-header">
-          <h3>👨‍👩‍👧 부모님 대시보드 & 설정</h3>
-          <button className="btn-icon-soft" onClick={onClose} aria-label="닫기">
+          <h3>👑 부모님 대시보드 & 설정</h3>
+          <button
+            className="btn-icon-soft"
+            onClick={onClose}
+            aria-label="닫기"
+          >
             <X size={20} />
           </button>
         </div>
 
         {!unlocked ? (
           <div className="gate-box">
-            <p className="gate-prompt">부모님 확인: <strong>3 × 4 = ?</strong></p>
+            <p className="gate-prompt">
+              부모님 확인: <strong>3 × 4 = ?</strong>
+            </p>
             <div className="gate-input-row">
               <input
                 type="number"
@@ -113,7 +133,7 @@ export const ParentModal: React.FC<Props> = ({
                 className={`parent-tab ${tab === 'cloud' ? 'active' : ''}`}
                 onClick={() => setTab('cloud')}
               >
-                <Cloud size={16} /> AI($10) · 클라우드
+                <Cloud size={16} /> AI · 클라우드
               </button>
             </div>
 
@@ -131,14 +151,18 @@ export const ParentModal: React.FC<Props> = ({
                     </div>
                     <div className="stat-box">
                       <span className="stat-num">{confusedItems.length}</span>
-                      <span className="stat-lbl">복습 필요 (SRS)</span>
+                      <span className="stat-lbl">복습 필요</span>
                     </div>
                   </div>
 
                   <div className="field-block">
-                    <label className="field-label">🔥 복습 추천 (최근 헷갈린 글자)</label>
+                    <label className="field-label">
+                      🔥 복습 추천 (최근 헷갈린 글자)
+                    </label>
                     {confusedItems.length === 0 ? (
-                      <p className="muted-note">아직 헷갈린 기록이 없어요. 소리 찾기 놀이를 시작해보세요!</p>
+                      <p className="muted-note">
+                        아직 헷갈린 기록이 없어요. 놀이를 시작해보세요!
+                      </p>
                     ) : (
                       <div className="chip-list">
                         {confusedItems.map((item) => (
@@ -151,15 +175,21 @@ export const ParentModal: React.FC<Props> = ({
                   </div>
 
                   <div className="field-block">
-                    <label className="field-label">✅ 최근 연습한 글자 히트맵</label>
+                    <label className="field-label">
+                      ✅ 최근 연습한 글자 히트맵
+                    </label>
                     {masteryList.length === 0 ? (
-                      <p className="muted-note">글자 합체나 소리 찾기를 하면 여기에 실시간 기록됩니다.</p>
+                      <p className="muted-note">
+                        글자 합체나 소리 찾기를 하면 여기에 실시간 기록됩니다.
+                      </p>
                     ) : (
                       <div className="chip-list">
                         {masteryList.map((item) => (
                           <span
                             key={item.key}
-                            className={`heatmap-chip ${item.correct >= 2 ? 'good' : 'mid'}`}
+                            className={`heatmap-chip ${
+                              item.correct >= 2 ? 'good' : 'mid'
+                            }`}
                           >
                             {item.key} ({item.correct}회 성공)
                           </span>
@@ -173,25 +203,27 @@ export const ParentModal: React.FC<Props> = ({
               {tab === 'custom' && (
                 <div className="custom-panel">
                   <div className="field-block">
-                    <label className="field-label">아이 이름 (홈 인사말 & 동화책 주인공 반영)</label>
+                    <label className="field-label">
+                      아이 이름 (홈 인사말 & 동화책 주인공 반영)
+                    </label>
                     <input
                       type="text"
                       className="text-input"
                       value={state.childName}
                       onChange={(e) => onUpdate({ childName: e.target.value })}
-                      placeholder="예: 서연, 지우"
+                      placeholder="예: 앤써니"
                     />
                   </div>
 
                   <div className="field-block">
                     <label className="field-label">
-                      우리 집 전용 캐릭터 커스텀 (테마 분리 슬롯 ✨)
+                      우리 집 전용 로열핑 커스텀 ✨
                     </label>
                     <p className="muted-note">
-                      집에서 쓸 때는 아이가 좋아하는 캐릭터 이미지(예: 오로라핑·싹싹핑)와 이름을 올려 적용할 수 있어요. 이미지는 기기에만 저장되며, 오리지널 테마는 그대로 유지됩니다.
+                      집에서 쓸 때는 아이가 좋아하는 캐릭터 사진과 이름을 올려 바꿀 수 있어요. 이미지는 기기에만 저장됩니다.
                     </p>
                     <div className="custom-char-list">
-                      {THEMES[state.activeTheme].characters.map((char) => {
+                      {ROYAL_PINGS.map((char) => {
                         const ov = state.customCharacters[char.id];
                         return (
                           <div key={char.id} className="custom-char-row">
@@ -200,7 +232,9 @@ export const ParentModal: React.FC<Props> = ({
                               className="text-input sm"
                               value={ov?.name ?? ''}
                               placeholder={char.name}
-                              onChange={(e) => handleCustomNameChange(char.id, e.target.value)}
+                              onChange={(e) =>
+                                handleCustomNameChange(char.id, e.target.value)
+                              }
                             />
                             <label className="btn-upload">
                               <Upload size={15} /> 이미지
@@ -226,29 +260,33 @@ export const ParentModal: React.FC<Props> = ({
                 <div className="cloud-panel">
                   <div className="field-block">
                     <label className="field-label">
-                      <Sparkles size={15} /> Gemini API Key (월 $10 개발자 크레딧 연동)
+                      <Sparkles size={15} /> Gemini API Key (AI 동화 생성)
                     </label>
                     <input
                       type="password"
                       className="text-input"
                       value={state.geminiApiKey}
-                      onChange={(e) => onUpdate({ geminiApiKey: e.target.value })}
-                      placeholder="AIza... (입력 시 실제 Gemini 2.5 Flash로 맞춤 동화 생성)"
+                      onChange={(e) =>
+                        onUpdate({ geminiApiKey: e.target.value })
+                      }
+                      placeholder="AIza... (입력 시 Gemini 2.5 Flash로 맞춤 동화 생성)"
                     />
                     <p className="muted-note">
-                      비워두면 내장 체험판 동화 생성기가 동작합니다. 키를 넣으면 아이의 숙달 글자 기반 실시간 AI 동화가 생성됩니다.
+                      비워두면 내장 체험판 로열핑 동화 생성기가 동작합니다.
                     </p>
                   </div>
 
                   <div className="field-block">
                     <label className="field-label">
-                      <Cloud size={15} /> Supabase 클라우드 동기화 (샤오신패드 ↔ 아이패드)
+                      <Cloud size={15} /> Supabase 클라우드 동기화
                     </label>
                     <input
                       type="text"
                       className="text-input"
                       value={state.supabaseUrl}
-                      onChange={(e) => onUpdate({ supabaseUrl: e.target.value })}
+                      onChange={(e) =>
+                        onUpdate({ supabaseUrl: e.target.value })
+                      }
                       placeholder="https://xxxx.supabase.co"
                     />
                     <input
@@ -256,13 +294,18 @@ export const ParentModal: React.FC<Props> = ({
                       className="text-input"
                       style={{ marginTop: 8 }}
                       value={state.supabaseAnonKey}
-                      onChange={(e) => onUpdate({ supabaseAnonKey: e.target.value })}
+                      onChange={(e) =>
+                        onUpdate({ supabaseAnonKey: e.target.value })
+                      }
                       placeholder="Supabase Anon Key"
                     />
                   </div>
 
                   <div className="danger-row">
-                    <button className="btn-danger-soft" onClick={onResetProgress}>
+                    <button
+                      className="btn-danger-soft"
+                      onClick={onResetProgress}
+                    >
                       <Trash2 size={15} /> 학습 기록 초기화
                     </button>
                   </div>

@@ -1,10 +1,23 @@
-export type ThemeId = 'fairy' | 'dino' | 'rescue';
+export type ScreenId =
+  | 'home'
+  | 'combine-select'
+  | 'combine-play'
+  | 'catch-select'
+  | 'catch-play'
+  | 'books-select'
+  | 'books-play'
+  | 'collection';
 
-export type ScreenId = 'home' | 'combine' | 'catch' | 'books' | 'collection';
+export type CombineStage = 'step1' | 'step2' | 'free';
+export type CatchMode = 'word' | 'syllable';
 
-export type SubjectId = 'hangul' | 'math' | 'english';
-
-export type WordCategory = '동물' | '음식' | '탈것·놀이' | '사물' | '자연' | '사람·세상';
+export type WordCategory =
+  | '동물'
+  | '음식'
+  | '탈것·놀이'
+  | '사물'
+  | '자연'
+  | '사람·세상';
 
 export interface SyllablePart {
   target: string;
@@ -12,40 +25,14 @@ export interface SyllablePart {
   jung: string;
 }
 
-export interface ThemeCharacter {
+export interface RoyalPingCharacter {
   id: string;
   name: string;
+  title: string;
   tagline: string;
   color: string;
-  svgType:
-    | 'star-fairy'
-    | 'cloud-fairy'
-    | 'rainbow-fairy'
-    | 'heart-fairy'
-    | 'trex'
-    | 'tricera'
-    | 'brachio'
-    | 'stego'
-    | 'firetruck'
-    | 'police'
-    | 'ambulance'
-    | 'heli';
-  customImageUrl?: string;
-}
-
-export interface ThemeConfig {
-  id: ThemeId;
-  label: string;
-  shortLabel: string;
-  emoji: string;
-  primary: string;
-  primaryDark: string;
-  secondary: string;
-  softBg: string;
-  catchPhrase: string;
-  praiseAudioKey: string;
-  themeAudioKey: string;
-  characters: ThemeCharacter[];
+  bgSoft: string;
+  imageUrl: string;
 }
 
 export interface ConsonantItem {
@@ -69,21 +56,18 @@ export interface HangulWord {
 }
 
 export interface BookPage {
-  imageUrl?: string;
+  imageUrl: string;
   audioKey?: string;
-  sceneEmoji: string;
   sceneBg: string;
   words: string[];
-  narration?: string;
 }
 
 export interface DecodableBook {
   id: string;
   title: string;
-  themeId: ThemeId;
   levelLabel: string;
   coverEmoji: string;
-  coverImageUrl?: string;
+  coverImageUrl: string;
   isAiGenerated?: boolean;
   pages: BookPage[];
 }
@@ -91,7 +75,7 @@ export interface DecodableBook {
 export type MasteryStatus = 'unseen' | 'learning' | 'practiced' | 'mastered';
 
 export interface MasteryRecord {
-  key: string; // e.g., '가', '나', '사자'
+  key: string;
   correct: number;
   wrong: number;
   lastPracticedAt: number;
@@ -105,8 +89,7 @@ export interface CustomCharacterOverride {
 
 export interface AppState {
   childName: string;
-  activeTheme: ThemeId;
-  caughtIds: string[]; // character ids or word keys
+  caughtIds: string[];
   starsToday: number;
   dailyGoal: number;
   mastery: Record<string, MasteryRecord>;

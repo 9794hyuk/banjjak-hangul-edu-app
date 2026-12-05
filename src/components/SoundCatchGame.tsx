@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Volume2, Sparkles } from 'lucide-react';
+import { ArrowLeft, Home, Sparkles, Volume2 } from 'lucide-react';
 import { HANGUL_WORDS } from '../data/hangulCurriculum';
-import type { CustomCharacterOverride, HangulWord, ThemeConfig } from '../types/edu';
+import { ROYAL_PINGS, ROYAL_THEME } from '../data/themes';
+import type {
+  CatchMode,
+  CustomCharacterOverride,
+  HangulWord,
+} from '../types/edu';
 import {
   playFanfare,
   playGentleRetry,
@@ -12,11 +17,13 @@ import {
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
-  theme: ThemeConfig;
+  mode: CatchMode;
   customCharacters: Record<string, CustomCharacterOverride>;
+  onBack: () => void;
+  onHome: () => void;
   onMastery: (key: string, isCorrect: boolean) => void;
   onCatch: (itemId: string) => void;
-  onStarEarned: () => void;
+  onStarEarned: (count?: number) => void;
 }
 
 function buildRound(): { target: HangulWord; choices: HangulWord[] } {
@@ -31,14 +38,15 @@ function buildRound(): { target: HangulWord; choices: HangulWord[] } {
 }
 
 export const SoundCatchGame: React.FC<Props> = ({
-  theme,
+  mode,
   customCharacters,
+  onBack,
+  onHome,
   onMastery,
   onCatch,
   onStarEarned,
 }) => {
   const [round, setRound] = useState(() => buildRound());
-  const [mode, setMode] = useState<'word' | 'syllable'>('word');
   const [wrongKey, setWrongKey] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
   const [streak, setStreak] = useState(0);
@@ -52,10 +60,10 @@ export const SoundCatchGame: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => speakPrompt(round, mode), 260);
-    return () => clearTimeout(timer);
+    const timer = window.setTimeout(() => speakPrompt(round, mode), 220);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, mode]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -68,108 +76,147 @@ export const SoundCatchGame: React.FC<Props> = ({
     if (choice.word === round.target.word) {
       setSolved(true);
       setWrongKey(null);
-      setStreak((s) => s + 1);
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
       playFanfare();
       onMastery(round.target.firstSyllable, true);
       onMastery(round.target.word, true);
       onCatch(`word-${round.target.word}`);
-      const charIdx = streak % theme.characters.length;
-      onCatch(theme.characters[charIdx].id);
-      onStarEarned();
-      void playVoiceQueue([round.target.word, theme.praiseAudioKey]);
+      const charIdx = streak % ROYAL_PINGS.length;
+      onCatch(ROYAL_PINGS[charIdx].id);
+      onStarEarned(1);
+      void playVoiceQueue([round.target.word, ROYAL_THEME.praiseAudioKey]);
 
-      setTimeout(() => {
+      window.setTimeout(() => {
         setSolved(false);
-        setRound(buildRound());
+        const next = buildRound();
+        setRound(next);
+        speakPrompt(next, mode);
       }, 1900);
     } else {
       setWrongKey(choice.word);
       playGentleRetry();
       onMastery(round.target.firstSyllable, false);
-      void playVoiceQueue([choice.word, 'retry']);
-      setTimeout(() => setWrongKey(null), 700);
+      const spoken =
+        mode === 'word' ? choice.word : choice.firstSyllable;
+      void playVoiceQueue([spoken, 'retry']);
+      window.setTimeout(() => setWrongKey(null), 700);
     }
   };
 
-  const rewardChar = theme.characters[streak % theme.characters.length];
+  const guideChar = ROYAL_PINGS[streak % ROYAL_PINGS.length];
+  const rewardChar = ROYAL_PINGS[Math.max(0, streak - 1) % ROYAL_PINGS.length];
 
   return (
-    <div className="game-stage catch-stage">
-      <div className="sub-toolbar">
-        <div className="pill-tabs">
+    <div className="play-screen catch-play-screen">
+      {/* Minimal Top Bar: Back + Home + Streak */}
+      <header className="play-topbar">
+        <div className="play-nav-group">
           <button
-            className={`pill-tab ${mode === 'word' ? 'active' : ''}`}
+            className="btn-nav-circle"
             onClick={() => {
+              stopAllSpeech();
               playPop();
-              setMode('word');
+              onBack();
             }}
+            aria-label="뒤로가기"
           >
-            그림 + 낱말 찾기
+            <ArrowLeft size={22} />
           </button>
           <button
-            className={`pill-tab ${mode === 'syllable' ? 'active' : ''}`}
+            className="btn-nav-circle home"
             onClick={() => {
+              stopAllSpeech();
               playPop();
-              setMode('syllable');
+              onHome();
             }}
+            aria-label="홈으로"
           >
-            글자만 보고 찾기 (고수!)
+            <Home size={20} />
           </button>
         </div>
-        <div className="streak-badge">
-          <Sparkles size={18} /> 연속 {streak}개
-        </div>
-      </div>
 
-      {/* Audio Prompt Banner */}
-      <button className="prompt-speaker-btn" onClick={() => speakPrompt()}>
-        <div className="speaker-circle">
-          <Volume2 size={34} />
+        <div className="play-mode-title">
+          {mode === 'word' ? '🎨 그림 보고 찾기' : '🔤 글자만 보고 찾기'}
         </div>
-        <div className="prompt-text-col">
-          <span className="prompt-main">소리 다시 듣기</span>
-          <span className="prompt-sub">잘 듣고 맞는 카드를 톡 눌러요!</span>
-        </div>
-      </button>
 
-      {/* 3 Big Tactile Choices */}
-      <div className="choice-grid">
-        {round.choices.map((choice) => {
-          const isCorrect = solved && choice.word === round.target.word;
-          const isWrong = wrongKey === choice.word;
-          return (
-            <button
-              key={choice.word}
-              className={`choice-card ${isCorrect ? 'correct' : ''} ${isWrong ? 'wobble' : ''}`}
-              onClick={() => handleSelect(choice)}
-            >
-              {mode === 'word' ? (
-                <>
-                  <span className="choice-emoji">{choice.emoji}</span>
-                  <span className="choice-word">{choice.word}</span>
-                </>
-              ) : (
-                <>
-                  <span className="choice-syllable-big">{choice.firstSyllable}</span>
-                  <span className="choice-mini-hint">{choice.word}</span>
-                </>
-              )}
-            </button>
-          );
-        })}
+        <div className="streak-pill">
+          <Sparkles size={16} />
+          <span>연속 {streak}개</span>
+        </div>
+      </header>
+
+      <div className="catch-body">
+        {/* Speaker Hero Prompt */}
+        <div className="catch-prompt-row">
+          <CharacterAvatar
+            character={guideChar}
+            override={customCharacters[guideChar.id]}
+            size={84}
+          />
+          <button
+            className="heart-speaker-btn"
+            onClick={() => speakPrompt(round, mode)}
+          >
+            <div className="heart-speaker-icon">
+              <Volume2 size={30} />
+            </div>
+            <div className="heart-speaker-copy">
+              <strong>소리 다시 듣기</strong>
+              <span>잘 듣고 맞는 카드를 톡 눌러요!</span>
+            </div>
+          </button>
+        </div>
+
+        {/* 3 Big Jewel Choice Cards */}
+        <div className="catch-choice-grid">
+          {round.choices.map((choice) => {
+            const isCorrect = solved && choice.word === round.target.word;
+            const isWrong = wrongKey === choice.word;
+            return (
+              <button
+                key={choice.word}
+                className={`catch-choice-card ${isCorrect ? 'correct' : ''} ${
+                  isWrong ? 'wobble' : ''
+                }`}
+                onClick={() => handleSelect(choice)}
+              >
+                {mode === 'word' ? (
+                  <>
+                    <span className="choice-emoji">{choice.emoji}</span>
+                    <span className="choice-word">{choice.word}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="choice-syllable-big">
+                      {choice.firstSyllable}
+                    </span>
+                    {isCorrect && (
+                      <span className="choice-reveal-word">
+                        {choice.emoji} {choice.word}
+                      </span>
+                    )}
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {solved && (
-        <div className="catch-toast">
-          <CharacterAvatar
-            character={rewardChar}
-            override={customCharacters[rewardChar.id]}
-            size={80}
-          />
-          <div>
-            <div className="catch-badge">{theme.catchPhrase}</div>
-            <div className="catch-title">
-              {round.target.emoji} {round.target.word} 정답!
+        <div className="catch-overlay">
+          <div className="catch-toast-card">
+            <CharacterAvatar
+              character={rewardChar}
+              override={customCharacters[rewardChar.id]}
+              size={84}
+            />
+            <div className="catch-toast-copy">
+              <div className="catch-badge">{ROYAL_THEME.catchPhrase}</div>
+              <div className="catch-title">
+                {round.target.emoji} {round.target.word} 정답!
+              </div>
             </div>
           </div>
         </div>

@@ -2,6 +2,24 @@ import { AUDIO_MANIFEST } from '../data/audioManifest';
 
 // Tactile Web Audio sound effects + Neural child-voice MP3 player with sequential queue
 
+const KEY_TO_SPEECH_TEXT: Record<string, string> = {
+  book_invite: '우리 같이 한번 읽어볼까?',
+  greet_royal: '안녕! 반짝 로열핑 놀이터에 온 걸 환영해!',
+  greet: '안녕! 반짝 한글 놀이터에 온 걸 환영해!',
+  praise_catch: '반짝 로열핑 캐치 성공! 정말 잘했어요!',
+  praise_great: '우와! 정말 최고예요!',
+  praise_book: '혼자서 동화책 한 권을 다 읽었어요! 최고예요!',
+  retry: '괜찮아요, 다시 한번 해볼까?',
+  next_syl: '잘했어요! 이제 두 번째 글자를 만들어 볼까요?',
+  fairy1_p1: '아기 나비가 가요.',
+  fairy1_p2: '하트핑이 나비를 보아요.',
+  fairy1_p3: '포도와 우유가 있어요.',
+  fairy1_p4: '우와! 최고예요!',
+  fairy2_p1: '별빛핑이 소풍을 가요.',
+  fairy2_p2: '사자와 오리가 와요.',
+  fairy2_p3: '쿠키와 주스를 나눠요!',
+};
+
 let audioCtx: AudioContext | null = null;
 let currentAudioEl: HTMLAudioElement | null = null;
 let queueToken = 0;
@@ -136,7 +154,7 @@ export function playOneClip(keyOrText: string): Promise<void> {
       return;
     }
     const clean = String(keyOrText || '')
-      .replace(/[.!?,]/g, '')
+      .replace(/[.!?,~]/g, '')
       .trim();
     const url = AUDIO_MANIFEST[keyOrText] ?? AUDIO_MANIFEST[clean];
     if (url) {
@@ -148,10 +166,10 @@ export function playOneClip(keyOrText: string): Promise<void> {
       return;
     }
 
-    // Fallback only for dynamic text not in AUDIO_MANIFEST (e.g., AI-generated books)
-    if ('speechSynthesis' in window && clean) {
+    const spokenText = KEY_TO_SPEECH_TEXT[keyOrText] ?? clean;
+    if ('speechSynthesis' in window && spokenText) {
       try {
-        const utter = new SpeechSynthesisUtterance(clean);
+        const utter = new SpeechSynthesisUtterance(spokenText);
         utter.lang = 'ko-KR';
         utter.rate = 0.92;
         utter.pitch = 1.25;

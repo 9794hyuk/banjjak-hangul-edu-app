@@ -1,38 +1,122 @@
-import React from 'react';
-import { Volume2, Lock } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Home,
+  Lock,
+  Volume2,
+} from 'lucide-react';
 import { HANGUL_WORDS } from '../data/hangulCurriculum';
-import { THEME_LIST } from '../data/themes';
+import { ROYAL_PINGS } from '../data/themes';
 import type { CustomCharacterOverride } from '../types/edu';
-import { playSparkle, playVoiceQueue, speakKo } from '../services/audio';
+import {
+  playPop,
+  playSparkle,
+  playVoiceQueue,
+  speakKo,
+  stopAllSpeech,
+} from '../services/audio';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   caughtIds: string[];
   customCharacters: Record<string, CustomCharacterOverride>;
+  onBack: () => void;
+  onHome: () => void;
 }
 
-export const CollectionBook: React.FC<Props> = ({ caughtIds, customCharacters }) => {
-  const allCharacters = THEME_LIST.flatMap((t) => t.characters);
-  const caughtWords = HANGUL_WORDS.filter((w) => caughtIds.includes(`word-${w.word}`));
+export const CollectionBook: React.FC<Props> = ({
+  caughtIds,
+  customCharacters,
+  onBack,
+  onHome,
+}) => {
+  const [view, setView] = useState<'pings' | 'words'>('pings');
+  const [wordPage, setWordPage] = useState(0);
+
+  const caughtWords = HANGUL_WORDS.filter((w) =>
+    caughtIds.includes(`word-${w.word}`)
+  );
+  const caughtPingCount = ROYAL_PINGS.filter((c) =>
+    caughtIds.includes(c.id)
+  ).length;
+
+  const perPage = 15; // 5x3 grid, zero scroll
+  const totalWordPages = Math.max(1, Math.ceil(caughtWords.length / perPage));
+  const safeWordPage = Math.min(wordPage, totalWordPages - 1);
+  const visibleWords = caughtWords.slice(
+    safeWordPage * perPage,
+    safeWordPage * perPage + perPage
+  );
 
   return (
-    <div className="game-stage collection-stage">
-      <div className="collection-section">
-        <h2 className="section-title">
-          ✨ 내가 캐치한 친구들 ({allCharacters.filter((c) => caughtIds.includes(c.id)).length} / {allCharacters.length})
-        </h2>
-        <div className="char-collection-grid">
-          {allCharacters.map((char) => {
+    <div className="play-screen collection-play-screen">
+      <header className="play-topbar">
+        <div className="play-nav-group">
+          <button
+            className="btn-nav-circle"
+            onClick={() => {
+              stopAllSpeech();
+              playPop();
+              onBack();
+            }}
+            aria-label="뒤로가기"
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <button
+            className="btn-nav-circle home"
+            onClick={() => {
+              stopAllSpeech();
+              playPop();
+              onHome();
+            }}
+            aria-label="홈으로"
+          >
+            <Home size={20} />
+          </button>
+        </div>
+
+        <div className="collection-toggle-bar" role="tablist">
+          <button
+            className={`collection-toggle-pill ${view === 'pings' ? 'active' : ''}`}
+            onClick={() => {
+              playPop();
+              setView('pings');
+            }}
+          >
+            💖 로열핑 ({caughtPingCount}/{ROYAL_PINGS.length})
+          </button>
+          <button
+            className={`collection-toggle-pill ${view === 'words' ? 'active' : ''}`}
+            onClick={() => {
+              playPop();
+              setView('words');
+            }}
+          >
+            🏷️ 낱말 카드 ({caughtWords.length}/{HANGUL_WORDS.length})
+          </button>
+        </div>
+
+        <div className="play-right-group" />
+      </header>
+
+      {view === 'pings' ? (
+        <div className="pings-collection-grid">
+          {ROYAL_PINGS.map((char) => {
             const isCaught = caughtIds.includes(char.id);
             const displayName = customCharacters[char.id]?.name || char.name;
             return (
               <button
                 key={char.id}
-                className={`collect-card ${isCaught ? 'caught' : 'locked'}`}
+                className={`ping-collect-card ${isCaught ? 'caught' : 'locked'}`}
                 onClick={() => {
                   if (isCaught) {
                     playSparkle();
                     speakKo(`${displayName}! ${char.tagline}`);
+                  } else {
+                    playPop();
                   }
                 }}
               >
@@ -41,54 +125,86 @@ export const CollectionBook: React.FC<Props> = ({ caughtIds, customCharacters })
                     <CharacterAvatar
                       character={char}
                       override={customCharacters[char.id]}
-                      size={84}
+                      size={88}
                     />
-                    <div className="collect-name">{displayName}</div>
-                    <div className="collect-sound-hint">
-                      <Volume2 size={14} /> 톡 눌러 듣기
+                    <div className="ping-collect-info">
+                      <div className="ping-collect-title">{char.title}</div>
+                      <div className="ping-collect-name">{displayName}</div>
+                      <div className="ping-collect-cta">
+                        <Volume2 size={13} /> 톡! 소리 듣기
+                      </div>
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="locked-silhouette">
+                    <div className="ping-locked-badge">
                       <Lock size={28} />
                     </div>
-                    <div className="collect-name muted">???</div>
-                    <div className="collect-sound-hint muted">놀이로 캐치해요!</div>
+                    <div className="ping-collect-info">
+                      <div className="ping-collect-name muted">???</div>
+                      <div className="ping-collect-cta muted">
+                        놀이로 캐치해봐요!
+                      </div>
+                    </div>
                   </>
                 )}
               </button>
             );
           })}
         </div>
-      </div>
-
-      <div className="collection-section">
-        <h2 className="section-title">
-          🏷️ 모은 한글 낱말 카드 ({caughtWords.length} / {HANGUL_WORDS.length})
-        </h2>
-        {caughtWords.length === 0 ? (
-          <div className="empty-collection-hint">
-            마법 글자 합체나 소리 찾기 놀이를 하면 102개 낱말 카드가 차곡차곡 모여요!
-          </div>
-        ) : (
-          <div className="word-collection-grid">
-            {caughtWords.map((w) => (
+      ) : caughtWords.length === 0 ? (
+        <div className="empty-words-card">
+          <div className="empty-words-emoji">💖✨</div>
+          <h3>아직 모은 낱말 카드가 없어요</h3>
+          <p>글자 합체나 소리 찾기 놀이를 하면 102개 낱말 카드가 차곡차곡 모여요!</p>
+        </div>
+      ) : (
+        <div className="words-collection-wrap">
+          <div className="words-collection-grid">
+            {visibleWords.map((w) => (
               <button
                 key={w.word}
-                className="word-badge-card"
+                className="word-jewel-card"
                 onClick={() => {
                   playSparkle();
                   void playVoiceQueue([w.word]);
                 }}
               >
-                <span className="word-badge-emoji">{w.emoji}</span>
-                <span className="word-badge-text">{w.word}</span>
+                <span className="word-jewel-emoji">{w.emoji}</span>
+                <span className="word-jewel-text">{w.word}</span>
               </button>
             ))}
           </div>
-        )}
-      </div>
+
+          {totalWordPages > 1 && (
+            <div className="words-pager">
+              <button
+                className="btn-nav-circle sm"
+                disabled={safeWordPage === 0}
+                onClick={() => {
+                  playPop();
+                  setWordPage((p) => Math.max(0, p - 1));
+                }}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <span className="shelf-page-num">
+                {safeWordPage + 1} / {totalWordPages}
+              </span>
+              <button
+                className="btn-nav-circle sm"
+                disabled={safeWordPage >= totalWordPages - 1}
+                onClick={() => {
+                  playPop();
+                  setWordPage((p) => Math.min(totalWordPages - 1, p + 1));
+                }}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

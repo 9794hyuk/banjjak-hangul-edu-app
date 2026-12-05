@@ -1,11 +1,12 @@
 import type { AppState, StorageAdapter } from '../types/edu';
+import { ROYAL_PINGS } from '../data/themes';
 
 const STORAGE_KEY = 'banjjak_hangul_edu_v1';
+const VALID_PING_IDS = new Set(ROYAL_PINGS.map((p) => p.id));
 
 export const DEFAULT_APP_STATE: AppState = {
-  childName: '하늘',
-  activeTheme: 'rescue',
-  caughtIds: [],
+  childName: '앤써니',
+  caughtIds: ['ping-heart'],
   starsToday: 0,
   dailyGoal: 5,
   mastery: {},
@@ -16,16 +17,39 @@ export const DEFAULT_APP_STATE: AppState = {
   supabaseAnonKey: '',
 };
 
+function normalizeState(raw: Partial<AppState> | null | undefined): AppState {
+  const merged: AppState = {
+    ...DEFAULT_APP_STATE,
+    ...(raw || {}),
+  };
+  const filteredCaught = (merged.caughtIds || []).filter(
+    (id) => id.startsWith('word-') || VALID_PING_IDS.has(id)
+  );
+  if (!filteredCaught.includes('ping-heart')) {
+    filteredCaught.unshift('ping-heart');
+  }
+  merged.caughtIds = Array.from(new Set(filteredCaught));
+
+  // Ensure legacy AI books also have valid coverImageUrl and page.imageUrl
+  merged.aiBooks = (merged.aiBooks || []).map((book) => ({
+    ...book,
+    coverImageUrl: book.coverImageUrl || '/books/fairy1_p1.webp',
+    pages: (book.pages || []).map((p, idx) => ({
+      ...p,
+      imageUrl: p.imageUrl || `/books/fairy1_p${(idx % 4) + 1}.webp`,
+    })),
+  }));
+
+  return merged;
+}
+
 export class LocalStorageAdapter implements StorageAdapter {
   async load(): Promise<AppState | null> {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<AppState>;
-      return {
-        ...DEFAULT_APP_STATE,
-        ...parsed,
-      };
+      return normalizeState(parsed);
     } catch {
       return null;
     }
@@ -40,11 +64,6 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 }
 
-/**
- * Cloud sync adapter ready for Supabase free tier!
- * Once Supabase URL & Anon Key are configured in Parent Mode,
- * create a table `edu_state (id text primary key, data jsonb, updated_at timestamptz)`.
- */
 export class SupabaseStorageAdapter implements StorageAdapter {
   private url: string;
   private anonKey: string;
@@ -72,7 +91,7 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       if (!res.ok) return this.fallback.load();
       const rows = (await res.json()) as Array<{ data: Partial<AppState> }>;
       if (!rows.length) return this.fallback.load();
-      return { ...DEFAULT_APP_STATE, ...rows[0].data };
+      return normalizeState(rows[0].data);
     } catch {
       return this.fallback.load();
     }

@@ -1,17 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Home,
-  Settings,
-  Star,
-  Sparkles,
-  BookOpen,
+  ArrowLeft,
   Blocks,
+  BookOpen,
+  Crown,
   Ear,
+  RotateCw,
+  Settings,
+  Sparkles,
+  Star,
   Trophy,
   Volume2,
+  X,
 } from 'lucide-react';
-import type { AppState, DecodableBook, ScreenId, ThemeId } from './types/edu';
-import { THEMES, THEME_LIST } from './data/themes';
+import type {
+  AppState,
+  CatchMode,
+  CombineStage,
+  DecodableBook,
+  ScreenId,
+} from './types/edu';
+import { ROYAL_PINGS, ROYAL_THEME } from './data/themes';
 import {
   DEFAULT_APP_STATE,
   LocalStorageAdapter,
@@ -34,11 +43,18 @@ export function App() {
   const [state, setState] = useState<AppState>(DEFAULT_APP_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [screen, setScreen] = useState<ScreenId>('home');
+  const [combineStage, setCombineStage] = useState<CombineStage>('step1');
+  const [catchMode, setCatchMode] = useState<CatchMode>('word');
+  const [selectedBook, setSelectedBook] = useState<DecodableBook | null>(null);
   const [showParent, setShowParent] = useState(false);
+  const [hideRotateTip, setHideRotateTip] = useState(false);
 
   const storage = useMemo(() => {
     if (state.supabaseUrl && state.supabaseAnonKey) {
-      return new SupabaseStorageAdapter(state.supabaseUrl, state.supabaseAnonKey);
+      return new SupabaseStorageAdapter(
+        state.supabaseUrl,
+        state.supabaseAnonKey
+      );
     }
     return new LocalStorageAdapter();
   }, [state.supabaseUrl, state.supabaseAnonKey]);
@@ -53,11 +69,10 @@ export function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    storage.save(state);
+    void storage.save(state);
   }, [state, hydrated, storage]);
 
-  const theme = THEMES[state.activeTheme];
-  const mascot = theme.characters[0];
+  const mascot = ROYAL_PINGS[0];
 
   const updateState = (patch: Partial<AppState>) => {
     setState((prev) => ({ ...prev, ...patch }));
@@ -81,7 +96,9 @@ export function App() {
       };
       const nextCorrect = isCorrect ? existing.correct + 1 : existing.correct;
       const nextWrong = isCorrect ? existing.wrong : existing.wrong + 1;
-      const intervalDays = isCorrect ? Math.min(7, Math.pow(2, nextCorrect - 1)) : 1;
+      const intervalDays = isCorrect
+        ? Math.min(7, Math.pow(2, nextCorrect - 1))
+        : 1;
       return {
         ...prev,
         mastery: {
@@ -122,12 +139,6 @@ export function App() {
     }));
   };
 
-  const handleThemeSwitch = (id: ThemeId) => {
-    playPop();
-    updateState({ activeTheme: id });
-    void playVoiceQueue([THEMES[id].themeAudioKey]);
-  };
-
   const handleResetProgress = () => {
     setState((prev) => ({
       ...DEFAULT_APP_STATE,
@@ -139,214 +150,344 @@ export function App() {
   };
 
   const starProgress = Math.min(state.starsToday, state.dailyGoal);
+  const caughtPingCount = ROYAL_PINGS.filter((p) =>
+    state.caughtIds.includes(p.id)
+  ).length;
 
   return (
-    <div
-      className="app-shell"
-      style={
-        {
-          '--theme-primary': theme.primary,
-          '--theme-primary-dark': theme.primaryDark,
-          '--theme-secondary': theme.secondary,
-          '--theme-soft-bg': theme.softBg,
-        } as React.CSSProperties
-      }
-    >
-      {/* Top Navigation Bar */}
-      <header className="top-bar">
-        <div className="top-left">
-          {screen !== 'home' ? (
-            <button className="btn-home" onClick={() => navigateTo('home')}>
-              <Home size={22} />
-              <span>홈</span>
-            </button>
-          ) : (
-            <div className="brand-badge">
-              <span className="brand-emoji">{theme.emoji}</span>
-              <span className="brand-name">반짝 한글 놀이터</span>
-            </div>
-          )}
-        </div>
-
-        {/* Theme Switcher Pills */}
-        <div className="theme-switcher" role="group" aria-label="테마 선택">
-          {THEME_LIST.map((t) => (
-            <button
-              key={t.id}
-              className={`theme-pill ${state.activeTheme === t.id ? 'active' : ''}`}
-              onClick={() => handleThemeSwitch(t.id)}
-            >
-              <span>{t.emoji}</span>
-              <span className="theme-pill-label">{t.shortLabel}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="top-right">
-          <div className="daily-stars" title="오늘 모은 별">
-            <Star size={20} fill="#FFB800" color="#FFB800" />
-            <span>
-              {starProgress} / {state.dailyGoal}
-            </span>
-          </div>
+    <div className="app-shell">
+      {/* Subtle Portrait Hint (dismissible, only visible on narrow portrait viewports) */}
+      {!hideRotateTip && (
+        <div className="portrait-tip-bar">
+          <RotateCw size={15} />
+          <span>화면을 가로로 돌리면 더 크게 놀 수 있어요!</span>
           <button
-            className="btn-parent"
-            onClick={() => {
-              playPop();
-              setShowParent(true);
-            }}
-            aria-label="부모님 설정"
+            className="portrait-tip-close"
+            onClick={() => setHideRotateTip(true)}
+            aria-label="안내 닫기"
           >
-            <Settings size={20} />
-            <span className="parent-label">부모</span>
+            <X size={14} />
           </button>
         </div>
-      </header>
+      )}
 
-      {/* Main Content */}
-      <main className="main-canvas">
-        {screen === 'home' && (
-          <div className="home-stage">
-            {/* Greeting Hero */}
-            <section className="hero-banner">
+      {/* HOME SCREEN */}
+      {screen === 'home' && (
+        <div className="home-screen">
+          <header className="home-topbar">
+            <div className="brand-badge">
+              <span className="brand-crown">
+                <Crown size={20} fill="#FFB800" color="#D97706" />
+              </span>
+              <span className="brand-name">{ROYAL_THEME.brandName}</span>
+            </div>
+
+            <div className="home-topbar-right">
+              <div className="daily-stars" title="오늘 모은 별">
+                <Star size={18} fill="#FFB800" color="#D97706" />
+                <span>
+                  {starProgress} / {state.dailyGoal}
+                </span>
+              </div>
               <button
-                className="mascot-btn"
+                className="btn-parent-icon"
+                onClick={() => {
+                  playPop();
+                  setShowParent(true);
+                }}
+                aria-label="부모님 설정"
+                title="부모님 설정"
+              >
+                <Settings size={18} />
+              </button>
+            </div>
+          </header>
+
+          <main className="home-stage">
+            {/* Left: Interactive Royal Heart-Ping Mascot */}
+            <section className="home-mascot-col">
+              <button
+                className="mascot-medallion"
                 onClick={() => {
                   playSparkle();
-                  void playVoiceQueue(['greet']);
+                  void playVoiceQueue(['greet_royal']);
                 }}
               >
+                <div className="medallion-halo" />
                 <CharacterAvatar
                   character={mascot}
                   override={state.customCharacters[mascot.id]}
-                  size={104}
+                  size={170}
+                  className="home-mascot-avatar"
                 />
               </button>
-              <div className="hero-text">
+
+              <div className="home-greeting-bubble">
                 <h1>
                   안녕, <span className="hero-name">{state.childName}</span>!
                 </h1>
-                <p>1단계 한 글자 · 2단계 두 글자 단어 합체 + 수채화 그림책!</p>
+                <p>오늘 어떤 반짝 놀이를 할까?</p>
                 <button
-                  className="btn-greet-voice"
+                  className="btn-greet-pill"
                   onClick={() => {
-                    playPop();
-                    void playVoiceQueue(['greet']);
+                    playSparkle();
+                    void playVoiceQueue(['greet_royal']);
                   }}
                 >
-                  <Volume2 size={17} /> 인사 듣기
+                  <Volume2 size={16} />
+                  <span>하트핑 인사 듣기</span>
                 </button>
               </div>
-              {/* Subject Roadmap Preview (Future Math & English!) */}
-              <div className="subject-islands">
-                <div className="island-chip active">🇰🇷 한글 섬</div>
-                <div className="island-chip soon">🔢 수학 섬 (예정)</div>
-                <div className="island-chip soon">🔤 영어 섬 (예정)</div>
-              </div>
             </section>
 
-            {/* 4 Big Tactile Activity Cards */}
-            <section className="activity-grid">
+            {/* Right: 4 Huge Tactile Royal Jewel Activity Cards */}
+            <section className="home-cards-grid" aria-label="놀이 고르기">
               <button
-                className="activity-card card-combine"
-                onClick={() => navigateTo('combine')}
+                className="jewel-activity-card card-combine"
+                onClick={() => navigateTo('combine-select')}
               >
-                <div className="card-icon-circle">
-                  <Blocks size={38} />
+                <div className="jewel-icon-box">
+                  <Blocks size={36} />
                 </div>
-                <div className="card-body">
-                  <span className="card-step">1단계 한 글자 · 2단계 단어 완성!</span>
+                <div className="jewel-card-text">
+                  <span className="jewel-tag">1단계 · 2단계 · 자유</span>
                   <h2>마법 글자 합체</h2>
-                  <p>102개 단어를 자석 드래그로 쾅! 합체해요</p>
+                  <p>자음 + 모음을 쾅! 합쳐요</p>
                 </div>
               </button>
 
               <button
-                className="activity-card card-catch"
-                onClick={() => navigateTo('catch')}
+                className="jewel-activity-card card-catch"
+                onClick={() => navigateTo('catch-select')}
               >
-                <div className="card-icon-circle">
-                  <Ear size={38} />
+                <div className="jewel-icon-box">
+                  <Ear size={36} />
                 </div>
-                <div className="card-body">
-                  <span className="card-step">Step 2 · 소리-글자 매칭</span>
+                <div className="jewel-card-text">
+                  <span className="jewel-tag">그림 · 글자 고르기</span>
                   <h2>소리 듣고 캐치!</h2>
-                  <p>아기 목소리를 듣고 맞는 카드를 톡 눌러요</p>
+                  <p>목소리를 듣고 카드를 톡!</p>
                 </div>
               </button>
 
               <button
-                className="activity-card card-books"
-                onClick={() => navigateTo('books')}
+                className="jewel-activity-card card-books"
+                onClick={() => {
+                  setSelectedBook(null);
+                  navigateTo('books-select');
+                }}
               >
-                <div className="card-icon-circle">
-                  <BookOpen size={38} />
+                <div className="jewel-icon-box">
+                  <BookOpen size={36} />
                 </div>
-                <div className="card-body">
-                  <span className="card-step">Step 3 · 실제 수채화 그림책</span>
-                  <h2>혼자 읽기 동화책</h2>
-                  <p>그림 터치 + 모르는 글자만 톡 힌트!</p>
+                <div className="jewel-card-text">
+                  <span className="jewel-tag">내가 먼저 읽어봐요</span>
+                  <h2>반짝 동화책</h2>
+                  <p>모르는 글자만 톡! 힌트</p>
                 </div>
               </button>
 
               <button
-                className="activity-card card-collection"
+                className="jewel-activity-card card-collection"
                 onClick={() => navigateTo('collection')}
               >
-                <div className="card-icon-circle">
-                  <Trophy size={38} />
+                <div className="jewel-icon-box">
+                  <Trophy size={36} />
                 </div>
-                <div className="card-body">
-                  <span className="card-step">
-                    <Sparkles size={13} /> 모은 보물 {state.caughtIds.length}개
+                <div className="jewel-card-text">
+                  <span className="jewel-tag">
+                    <Sparkles size={12} /> 로열핑 {caughtPingCount}/
+                    {ROYAL_PINGS.length}
                   </span>
-                  <h2>반짝이 도감</h2>
-                  <p>캐치한 친구들과 한글 카드를 다시 들어봐요</p>
+                  <h2>로열핑 도감</h2>
+                  <p>모은 친구들과 낱말 카드</p>
                 </div>
               </button>
             </section>
+          </main>
+        </div>
+      )}
+
+      {/* COMBINE STAGE SELECT SCREEN (Big Visual Cards!) */}
+      {screen === 'combine-select' && (
+        <div className="play-screen select-screen">
+          <header className="play-topbar">
+            <div className="play-nav-group">
+              <button
+                className="btn-nav-circle"
+                onClick={() => navigateTo('home')}
+                aria-label="뒤로가기"
+              >
+                <ArrowLeft size={22} />
+              </button>
+            </div>
+            <h2 className="select-screen-title">✨ 어떤 합체 놀이를 할까?</h2>
+            <div className="play-right-group" />
+          </header>
+
+          <div className="stage-cards-row three-cols">
+            <button
+              className="big-stage-card rose"
+              onClick={() => {
+                setCombineStage('step1');
+                navigateTo('combine-play');
+              }}
+            >
+              <div className="stage-badge-pill">1단계</div>
+              <div className="stage-visual-demo">
+                <span>ㅅ</span>
+                <span className="op">+</span>
+                <span>ㅏ</span>
+                <span className="op">=</span>
+                <span className="res">사</span>
+              </div>
+              <h3>한 글자 합체</h3>
+              <p>자음과 모음을 합쳐 한 글자부터 척척!</p>
+            </button>
+
+            <button
+              className="big-stage-card lavender"
+              onClick={() => {
+                setCombineStage('step2');
+                navigateTo('combine-play');
+              }}
+            >
+              <div className="stage-badge-pill">2단계 ⭐</div>
+              <div className="stage-visual-demo">
+                <span>사</span>
+                <span className="op">+</span>
+                <span>자</span>
+                <span className="op">=</span>
+                <span className="res">🦁사자</span>
+              </div>
+              <h3>두 글자 단어</h3>
+              <p>글자 두 개를 차례로 모아 낱말 완성!</p>
+            </button>
+
+            <button
+              className="big-stage-card mint"
+              onClick={() => {
+                setCombineStage('free');
+                navigateTo('combine-play');
+              }}
+            >
+              <div className="stage-badge-pill">자유 놀이</div>
+              <div className="stage-visual-demo">
+                <span className="res">🪄 ㄱ~ㅎ + ㅏ~ㅣ</span>
+              </div>
+              <h3>자유 마법 큐브</h3>
+              <p>내 마음대로 톡톡 합쳐 소리를 들어봐요!</p>
+            </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {screen === 'combine' && (
-          <CombineGame
-            theme={theme}
-            customCharacters={state.customCharacters}
-            onMastery={handleMastery}
-            onCatch={handleCatch}
-            onStarEarned={handleStarEarned}
-          />
-        )}
+      {/* COMBINE PLAY SCREEN */}
+      {screen === 'combine-play' && (
+        <CombineGame
+          key={combineStage}
+          stage={combineStage}
+          customCharacters={state.customCharacters}
+          onBack={() => navigateTo('combine-select')}
+          onHome={() => navigateTo('home')}
+          onMastery={handleMastery}
+          onCatch={handleCatch}
+          onStarEarned={handleStarEarned}
+        />
+      )}
 
-        {screen === 'catch' && (
-          <SoundCatchGame
-            theme={theme}
-            customCharacters={state.customCharacters}
-            onMastery={handleMastery}
-            onCatch={handleCatch}
-            onStarEarned={handleStarEarned}
-          />
-        )}
+      {/* SOUND CATCH STAGE SELECT SCREEN */}
+      {screen === 'catch-select' && (
+        <div className="play-screen select-screen">
+          <header className="play-topbar">
+            <div className="play-nav-group">
+              <button
+                className="btn-nav-circle"
+                onClick={() => navigateTo('home')}
+                aria-label="뒤로가기"
+              >
+                <ArrowLeft size={22} />
+              </button>
+            </div>
+            <h2 className="select-screen-title">💖 어떤 소리 찾기를 할까?</h2>
+            <div className="play-right-group" />
+          </header>
 
-        {screen === 'books' && (
-          <MiniBookReader
-            childName={state.childName}
-            activeTheme={state.activeTheme}
-            aiBooks={state.aiBooks}
-            mastery={state.mastery}
-            geminiApiKey={state.geminiApiKey}
-            onAddAiBook={handleAddAiBook}
-            onBookCompleted={handleStarEarned}
-          />
-        )}
+          <div className="stage-cards-row two-cols">
+            <button
+              className="big-stage-card rose"
+              onClick={() => {
+                setCatchMode('word');
+                navigateTo('catch-play');
+              }}
+            >
+              <div className="stage-badge-pill">1단계</div>
+              <div className="stage-visual-demo large">🦁 사자</div>
+              <h3>그림 + 낱말 찾기</h3>
+              <p>귀여운 그림과 낱말을 함께 보며 찾아요!</p>
+            </button>
 
-        {screen === 'collection' && (
-          <CollectionBook
-            caughtIds={state.caughtIds}
-            customCharacters={state.customCharacters}
-          />
-        )}
-      </main>
+            <button
+              className="big-stage-card lavender"
+              onClick={() => {
+                setCatchMode('syllable');
+                navigateTo('catch-play');
+              }}
+            >
+              <div className="stage-badge-pill">2단계 ⭐</div>
+              <div className="stage-visual-demo large">사</div>
+              <h3>글자만 보고 찾기</h3>
+              <p>그림 힌트 없이 글자만 보고 맞춰요!</p>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* SOUND CATCH PLAY SCREEN */}
+      {screen === 'catch-play' && (
+        <SoundCatchGame
+          key={catchMode}
+          mode={catchMode}
+          customCharacters={state.customCharacters}
+          onBack={() => navigateTo('catch-select')}
+          onHome={() => navigateTo('home')}
+          onMastery={handleMastery}
+          onCatch={handleCatch}
+          onStarEarned={handleStarEarned}
+        />
+      )}
+
+      {/* STORYBOOKS (Bookshelf & Reader) */}
+      {(screen === 'books-select' || screen === 'books-play') && (
+        <MiniBookReader
+          childName={state.childName}
+          aiBooks={state.aiBooks}
+          selectedBook={selectedBook}
+          mastery={state.mastery}
+          geminiApiKey={state.geminiApiKey}
+          customCharacters={state.customCharacters}
+          onSelectBook={(book) => {
+            setSelectedBook(book);
+            setScreen(book ? 'books-play' : 'books-select');
+          }}
+          onAddAiBook={handleAddAiBook}
+          onBookCompleted={() => handleStarEarned(1)}
+          onHome={() => {
+            setSelectedBook(null);
+            navigateTo('home');
+          }}
+        />
+      )}
+
+      {/* COLLECTION BOOK */}
+      {screen === 'collection' && (
+        <CollectionBook
+          caughtIds={state.caughtIds}
+          customCharacters={state.customCharacters}
+          onBack={() => navigateTo('home')}
+          onHome={() => navigateTo('home')}
+        />
+      )}
 
       {showParent && (
         <ParentModal

@@ -1,50 +1,63 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Home,
   Volume2,
-  BookOpen,
   Wand2,
-  CheckCircle2,
 } from 'lucide-react';
-import type { DecodableBook, MasteryRecord, ThemeId } from '../types/edu';
+import type {
+  CustomCharacterOverride,
+  DecodableBook,
+  MasteryRecord,
+} from '../types/edu';
 import { getStarterBooks } from '../data/hangulCurriculum';
+import { ROYAL_PINGS } from '../data/themes';
 import {
   playFanfare,
   playPop,
   playSparkle,
   playVoiceQueue,
-  speakKo,
   stopAllSpeech,
 } from '../services/audio';
 import { generateDecodableBook } from '../services/ai';
+import { CharacterAvatar } from './CharacterAvatar';
 
 interface Props {
   childName: string;
-  activeTheme: ThemeId;
   aiBooks: DecodableBook[];
+  selectedBook: DecodableBook | null;
   mastery: Record<string, MasteryRecord>;
   geminiApiKey: string;
+  customCharacters: Record<string, CustomCharacterOverride>;
+  onSelectBook: (book: DecodableBook | null) => void;
   onAddAiBook: (book: DecodableBook) => void;
   onBookCompleted: () => void;
+  onHome: () => void;
 }
 
 export const MiniBookReader: React.FC<Props> = ({
   childName,
-  activeTheme,
   aiBooks,
+  selectedBook,
   mastery,
   geminiApiKey,
+  customCharacters,
+  onSelectBook,
   onAddAiBook,
   onBookCompleted,
+  onHome,
 }) => {
   const starterBooks = getStarterBooks(childName);
   const allBooks = [...aiBooks, ...starterBooks];
 
-  const [selectedBook, setSelectedBook] = useState<DecodableBook | null>(null);
+  const [shelfPage, setShelfPage] = useState(0);
   const [pageIdx, setPageIdx] = useState(0);
   const [highlightedWord, setHighlightedWord] = useState<number | null>(null);
   const [sceneTapped, setSceneTapped] = useState(false);
+  const [bubbleText, setBubbleText] = useState('우리 같이 한번 읽어볼까~?');
   const [finished, setFinished] = useState(false);
   const [generating, setGenerating] = useState(false);
 
@@ -54,6 +67,17 @@ export const MiniBookReader: React.FC<Props> = ({
     };
   }, []);
 
+  const openBook = (book: DecodableBook) => {
+    playPop();
+    onSelectBook(book);
+    setPageIdx(0);
+    setFinished(false);
+    setHighlightedWord(null);
+    setBubbleText('우리 같이 한번 읽어볼까~?');
+    // Give the child a chance to read first — invite only, never auto-read story text!
+    void playVoiceQueue(['book_invite']);
+  };
+
   const handleGenerateAiBook = async () => {
     if (generating) return;
     playSparkle();
@@ -61,105 +85,175 @@ export const MiniBookReader: React.FC<Props> = ({
     try {
       const book = await generateDecodableBook({
         childName,
-        themeId: activeTheme,
         mastery,
         geminiApiKey,
       });
       onAddAiBook(book);
-      setSelectedBook(book);
-      setPageIdx(0);
-      setFinished(false);
-      speakKo(`짜잔! ${book.title} 동화책이 만들어졌어요!`);
+      openBook(book);
     } finally {
       setGenerating(false);
     }
   };
 
+  // Bookshelf View (Paginated horizontal cards, zero vertical scroll)
   if (!selectedBook) {
-    return (
-      <div className="game-stage">
-        <div className="book-shelf-header">
-          <div>
-            <h2 className="section-title">📖 혼자 읽기 동화책</h2>
-            <p className="section-desc">
-              모르는 글자만 손가락으로 톡 누르면 아기 목소리로 읽어줘요!
-            </p>
-          </div>
-          <button
-            className="btn-ai-magic"
-            onClick={handleGenerateAiBook}
-            disabled={generating}
-          >
-            <Wand2 size={20} />
-            {generating ? '동화책 만드는 중...' : 'AI 맞춤 동화책 만들기'}
-          </button>
-        </div>
+    // 3 slots per page on bookshelf: books + 1 AI magic card at the end
+    type ShelfSlot =
+      | { kind: 'book'; book: DecodableBook }
+      | { kind: 'ai' };
 
-        <div className="book-grid">
-          {allBooks.map((book) => (
+    const slots: ShelfSlot[] = [
+      ...allBooks.map((book) => ({ kind: 'book' as const, book })),
+      { kind: 'ai' as const },
+    ];
+    const perPage = 3;
+    const totalPages = Math.max(1, Math.ceil(slots.length / perPage));
+    const safePage = Math.min(shelfPage, totalPages - 1);
+    const visibleSlots = slots.slice(
+      safePage * perPage,
+      safePage * perPage + perPage
+    );
+
+    return (
+      <div className="play-screen bookshelf-screen">
+        <header className="play-topbar">
+          <div className="play-nav-group">
             <button
-              key={book.id}
-              className={`book-cover-card ${book.coverImageUrl ? 'illustrated-cover' : ''} ${
-                book.isAiGenerated ? 'ai-book' : ''
-              }`}
+              className="btn-nav-circle"
               onClick={() => {
+                stopAllSpeech();
                 playPop();
-                setSelectedBook(book);
-                setPageIdx(0);
-                setFinished(false);
-                const firstPage = book.pages[0];
-                if (firstPage?.audioKey) {
-                  void playVoiceQueue([firstPage.audioKey]);
-                } else {
-                  speakKo(book.title);
-                }
+                onHome();
               }}
+              aria-label="뒤로가기"
             >
-              {book.coverImageUrl ? (
-                <>
-                  <div className="book-cover-img-wrap">
-                    <img src={book.coverImageUrl} alt={book.title} />
-                    <span className="book-cover-badge">{book.levelLabel}</span>
-                  </div>
-                  <div className="book-cover-meta">
-                    <div className="book-cover-title left">{book.title}</div>
-                    <span className="book-read-pill">읽기 ▶</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="book-cover-emoji">{book.coverEmoji}</div>
-                  <div className="book-cover-title">{book.title}</div>
-                  <div className="book-cover-level">{book.levelLabel}</div>
-                </>
-              )}
+              <ArrowLeft size={22} />
             </button>
-          ))}
+            <button
+              className="btn-nav-circle home"
+              onClick={() => {
+                stopAllSpeech();
+                playPop();
+                onHome();
+              }}
+              aria-label="홈으로"
+            >
+              <Home size={20} />
+            </button>
+          </div>
+
+          <h2 className="select-screen-title">📖 어떤 동화책을 읽을까?</h2>
+
+          <div className="shelf-pager-group">
+            {totalPages > 1 && (
+              <>
+                <button
+                  className="btn-nav-circle sm"
+                  disabled={safePage === 0}
+                  onClick={() => {
+                    playPop();
+                    setShelfPage((p) => Math.max(0, p - 1));
+                  }}
+                  aria-label="이전 책장"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <span className="shelf-page-num">
+                  {safePage + 1}/{totalPages}
+                </span>
+                <button
+                  className="btn-nav-circle sm"
+                  disabled={safePage >= totalPages - 1}
+                  onClick={() => {
+                    playPop();
+                    setShelfPage((p) => Math.min(totalPages - 1, p + 1));
+                  }}
+                  aria-label="다음 책장"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </>
+            )}
+          </div>
+        </header>
+
+        <div className="bookshelf-row">
+          {visibleSlots.map((slot) => {
+            if (slot.kind === 'ai') {
+              return (
+                <button
+                  key="ai-magic-card"
+                  className="book-shelf-card ai-magic"
+                  onClick={handleGenerateAiBook}
+                  disabled={generating}
+                >
+                  <div className="ai-card-orb">
+                    <Wand2 size={44} />
+                  </div>
+                  <div className="book-shelf-meta">
+                    <span className="book-level-pill ai">마법 책 만들기</span>
+                    <div className="book-shelf-title">
+                      {generating ? '만드는 중...' : 'AI 맞춤 동화 ✨'}
+                    </div>
+                  </div>
+                </button>
+              );
+            }
+
+            const { book } = slot;
+            return (
+              <button
+                key={book.id}
+                className="book-shelf-card"
+                onClick={() => openBook(book)}
+              >
+                <div className="book-cover-frame">
+                  <img src={book.coverImageUrl} alt={book.title} />
+                </div>
+                <div className="book-shelf-meta">
+                  <span className="book-level-pill">{book.levelLabel}</span>
+                  <div className="book-shelf-title">{book.title}</div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     );
   }
 
+  // Book Reader View
   const page = selectedBook.pages[pageIdx];
   const isLast = pageIdx === selectedBook.pages.length - 1;
+  const guidePing = ROYAL_PINGS[0];
 
   const handleWordTap = (word: string, idx: number) => {
     playPop();
     setHighlightedWord(idx);
+    setBubbleText('잘했어! 모르는 글자만 톡 눌러봐!');
     void playVoiceQueue([word]);
     window.setTimeout(() => setHighlightedWord(null), 850);
   };
 
   const handleIllustrationTap = () => {
-    playPop();
+    playSparkle();
     setSceneTapped(true);
-    void playVoiceQueue([page.audioKey || page.words.join(' ')]);
+    setBubbleText('우와! 그림 속 친구도 응원하고 있어요!');
     window.setTimeout(() => setSceneTapped(false), 450);
   };
 
   const handleReadFullPage = () => {
     playPop();
+    setBubbleText('귀 기울여 같이 따라 읽어봐요~ 💖');
     void playVoiceQueue([page.audioKey || page.words.join(' ')]);
+  };
+
+  const handlePrev = () => {
+    stopAllSpeech();
+    playPop();
+    setHighlightedWord(null);
+    setBubbleText('우리 같이 한번 읽어볼까~?');
+    setPageIdx((i) => Math.max(0, i - 1));
   };
 
   const handleNext = () => {
@@ -171,74 +265,101 @@ export const MiniBookReader: React.FC<Props> = ({
       void playVoiceQueue(['praise_book']);
     } else {
       playPop();
-      const nextIdx = pageIdx + 1;
-      setPageIdx(nextIdx);
-      const nextPage = selectedBook.pages[nextIdx];
-      if (nextPage?.audioKey) {
-        window.setTimeout(() => {
-          void playVoiceQueue([nextPage.audioKey!]);
-        }, 200);
-      }
+      setHighlightedWord(null);
+      setBubbleText('우리 같이 한번 읽어볼까~?');
+      setPageIdx((i) => i + 1);
     }
   };
 
   return (
-    <div className="game-stage book-reader-stage">
-      <div className="reader-topbar">
-        <button
-          className="btn-soft-back"
-          onClick={() => {
-            stopAllSpeech();
-            playPop();
-            setSelectedBook(null);
-          }}
-        >
-          <BookOpen size={18} /> 책장으로
-        </button>
-        <div className="reader-title">{selectedBook.title}</div>
-        <div className="reader-pager">
-          {pageIdx + 1} / {selectedBook.pages.length}
+    <div className="play-screen book-reader-screen">
+      {/* Minimal Top Bar: Back to Shelf + Home + Book Title + Page Dots */}
+      <header className="play-topbar">
+        <div className="play-nav-group">
+          <button
+            className="btn-nav-circle"
+            onClick={() => {
+              stopAllSpeech();
+              playPop();
+              onSelectBook(null);
+            }}
+            aria-label="책장으로 돌아가기"
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <button
+            className="btn-nav-circle home"
+            onClick={() => {
+              stopAllSpeech();
+              playPop();
+              onHome();
+            }}
+            aria-label="홈으로"
+          >
+            <Home size={20} />
+          </button>
         </div>
-      </div>
+
+        <div className="reader-title-bar">{selectedBook.title}</div>
+
+        <div className="reader-dots" aria-label={`${pageIdx + 1} / ${selectedBook.pages.length}쪽`}>
+          {selectedBook.pages.map((_, idx) => (
+            <span
+              key={idx}
+              className={`reader-dot ${idx === pageIdx ? 'active' : idx < pageIdx ? 'done' : ''}`}
+            />
+          ))}
+        </div>
+      </header>
 
       {finished ? (
-        <div className="book-complete-card">
-          <div className="complete-star-burst">🏆✨</div>
-          <h2>혼자서 책 한 권 완독!</h2>
-          <p>{childName}, 정말 대단해요! 스티커를 받았어요.</p>
-          <div className="complete-actions">
-            <button
-              className="btn-primary-big"
-              onClick={() => {
-                playPop();
-                setPageIdx(0);
-                setFinished(false);
-                if (selectedBook.pages[0]?.audioKey) {
-                  void playVoiceQueue([selectedBook.pages[0].audioKey]);
-                }
-              }}
-            >
-              한 번 더 읽기
-            </button>
-            <button
-              className="btn-secondary-big"
-              onClick={() => {
-                stopAllSpeech();
-                playPop();
-                setSelectedBook(null);
-              }}
-            >
-              다른 책 고르기
-            </button>
+        <div className="book-complete-wrap">
+          <div className="book-complete-card">
+            <CharacterAvatar
+              character={guidePing}
+              override={customCharacters[guidePing.id]}
+              size={110}
+            />
+            <div className="complete-copy">
+              <div className="complete-badge">🏆 혼자서 책 한 권 완독!</div>
+              <h2>{childName}, 정말 대단해요!</h2>
+              <p>반짝 별 보석과 칭찬 스티커를 받았어요 ✨</p>
+              <div className="complete-actions">
+                <button
+                  className="btn-jewel-primary"
+                  onClick={() => {
+                    playPop();
+                    setPageIdx(0);
+                    setFinished(false);
+                    setBubbleText('우리 같이 한번 읽어볼까~?');
+                    void playVoiceQueue(['book_invite']);
+                  }}
+                >
+                  한 번 더 읽기
+                </button>
+                <button
+                  className="btn-jewel-secondary"
+                  onClick={() => {
+                    stopAllSpeech();
+                    playPop();
+                    onSelectBook(null);
+                  }}
+                >
+                  다른 책 고르기
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      ) : page.imageUrl ? (
-        <div className="illustrated-reader-wrap">
+      ) : (
+        /* Open-Book 2-Column Spread: Left = 100% Pure Illustration, Right = Text & Controls OUTSIDE picture */
+        <div className="book-open-spread">
           <div
-            className="illustrated-spread"
+            className="book-art-pane"
             onClick={handleIllustrationTap}
             role="button"
             tabIndex={0}
+            aria-label="동화 그림"
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -248,19 +369,30 @@ export const MiniBookReader: React.FC<Props> = ({
           >
             <img
               src={page.imageUrl}
-              alt={`${selectedBook.title} ${pageIdx + 1}쪽`}
+              alt={`${selectedBook.title} ${pageIdx + 1}쪽 그림`}
               className={sceneTapped ? 'tapped' : ''}
             />
-            <div className="illustrated-tap-hint">👆 그림을 톡 눌러보세요!</div>
-            <div
-              className="illustrated-overlay"
-              onClick={(e) => e.stopPropagation()}
-            >
+          </div>
+
+          <div
+            className="book-read-pane"
+            style={{ backgroundColor: page.sceneBg }}
+          >
+            <div className="reader-ping-prompt">
+              <CharacterAvatar
+                character={guidePing}
+                override={customCharacters[guidePing.id]}
+                size={52}
+              />
+              <div className="reader-speech-bubble">{bubbleText}</div>
+            </div>
+
+            <div className="book-words-stage">
               <div className="book-words-row">
                 {page.words.map((word, idx) => (
                   <button
                     key={`${pageIdx}-${idx}`}
-                    className={`illustrated-word-chip ${
+                    className={`story-word-chip ${
                       highlightedWord === idx ? 'speaking' : ''
                     }`}
                     onClick={() => handleWordTap(word, idx)}
@@ -269,94 +401,41 @@ export const MiniBookReader: React.FC<Props> = ({
                   </button>
                 ))}
               </div>
-              <div className="illustrated-sub-hint">
-                모르는 글자만 톡 누르면 읽어줘요
+              <div className="book-tap-subhint">
+                모르는 글자만 톡! 눌러서 들어봐요
               </div>
             </div>
-          </div>
 
-          <div className="book-nav-bar">
-            <button
-              className="nav-arrow-btn"
-              disabled={pageIdx === 0}
-              onClick={() => {
-                stopAllSpeech();
-                playPop();
-                setPageIdx((i) => Math.max(0, i - 1));
-              }}
-            >
-              <ChevronLeft size={30} />
-            </button>
-
-            <button className="btn-read-all" onClick={handleReadFullPage}>
-              <Volume2 size={22} /> 전체 읽어주기
-            </button>
-
-            <button
-              className={`nav-arrow-btn next ${isLast ? 'finish' : ''}`}
-              onClick={handleNext}
-            >
-              {isLast ? (
-                <>
-                  <CheckCircle2 size={26} /> 다 읽었어요!
-                </>
-              ) : (
-                <ChevronRight size={30} />
-              )}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="book-spread" style={{ backgroundColor: page.sceneBg }}>
-          <div className="book-scene-art">
-            <span className="scene-emoji-big">{page.sceneEmoji}</span>
-          </div>
-
-          <div className="book-words-row">
-            {page.words.map((word, idx) => (
+            <div className="book-controls-row">
               <button
-                key={`${pageIdx}-${idx}`}
-                className={`word-chip ${highlightedWord === idx ? 'speaking' : ''}`}
-                onClick={() => handleWordTap(word, idx)}
+                className="btn-page-arrow"
+                disabled={pageIdx === 0}
+                onClick={handlePrev}
+                aria-label="이전 쪽"
               >
-                {word}
+                <ChevronLeft size={26} />
               </button>
-            ))}
-          </div>
 
-          <div className="book-hint-caption">
-            👆 모르는 글자만 톡 눌러보세요!
-          </div>
+              <button className="btn-read-full" onClick={handleReadFullPage}>
+                <Volume2 size={20} />
+                <span>전체 읽어주기</span>
+              </button>
 
-          <div className="book-nav-bar">
-            <button
-              className="nav-arrow-btn"
-              disabled={pageIdx === 0}
-              onClick={() => {
-                stopAllSpeech();
-                playPop();
-                setPageIdx((i) => Math.max(0, i - 1));
-              }}
-            >
-              <ChevronLeft size={30} />
-            </button>
-
-            <button className="btn-read-all" onClick={handleReadFullPage}>
-              <Volume2 size={22} /> 전체 읽어주기
-            </button>
-
-            <button
-              className={`nav-arrow-btn next ${isLast ? 'finish' : ''}`}
-              onClick={handleNext}
-            >
-              {isLast ? (
-                <>
-                  <CheckCircle2 size={26} /> 다 읽었어요!
-                </>
-              ) : (
-                <ChevronRight size={30} />
-              )}
-            </button>
+              <button
+                className={`btn-page-arrow next ${isLast ? 'finish' : ''}`}
+                onClick={handleNext}
+                aria-label={isLast ? '다 읽었어요' : '다음 쪽'}
+              >
+                {isLast ? (
+                  <>
+                    <CheckCircle2 size={22} />
+                    <span className="finish-label">완독!</span>
+                  </>
+                ) : (
+                  <ChevronRight size={26} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
