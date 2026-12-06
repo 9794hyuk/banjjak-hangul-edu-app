@@ -1,132 +1,156 @@
 import type { DecodableBook, MasteryRecord } from '../types/edu';
 
-interface GenerateBookParams {
+export type StoryDifficulty = 'easy' | 'batchim' | 'long';
+
+export interface GenerateBookParams {
   childName: string;
   mastery: Record<string, MasteryRecord>;
   geminiApiKey?: string;
+  heroes?: string[];
+  theme?: string;
+  customPrompt?: string;
+  difficulty?: StoryDifficulty;
 }
 
-const ROYAL_BOOK_ART = [
-  '/books/fairy1_p1.webp',
-  '/books/fairy1_p2.webp',
-  '/books/fairy1_p3.webp',
-  '/books/fairy1_p4.webp',
-  '/books/fairy2_p1.webp',
-  '/books/fairy2_p2.webp',
-  '/books/fairy2_p3.webp',
-];
+const SCENE_SETS: Record<string, string[]> = {
+  space: ['/books/fairy3_p1.webp', '/books/fairy3_p2.webp', '/books/fairy3_p3.webp', '/books/fairy1_p4.webp'],
+  party: ['/books/fairy4_p1.webp', '/books/fairy4_p2.webp', '/books/fairy4_p3.webp', '/books/fairy1_p4.webp'],
+  ocean: ['/books/fairy5_p1.webp', '/books/fairy5_p2.webp', '/books/fairy5_p3.webp', '/books/fairy1_p4.webp'],
+  picnic: ['/books/fairy2_p1.webp', '/books/fairy2_p2.webp', '/books/fairy2_p3.webp', '/books/fairy1_p4.webp'],
+  garden: ['/books/fairy1_p1.webp', '/books/fairy1_p2.webp', '/books/fairy1_p3.webp', '/books/fairy1_p4.webp'],
+};
+
+function pickSceneArt(theme: string, customPrompt: string): string[] {
+  const combined = `${theme} ${customPrompt}`;
+  if (/우주|별|달|밤/.test(combined)) return SCENE_SETS.space;
+  if (/생일|파티|케이크|선물/.test(combined)) return SCENE_SETS.party;
+  if (/바다|파도|수영|해변|모래/.test(combined)) return SCENE_SETS.ocean;
+  if (/소풍|숲|동물|공룡|쿠키|주스/.test(combined)) return SCENE_SETS.picnic;
+  return SCENE_SETS.garden;
+}
 
 /**
- * Generates a personalized Royal Fairy-Ping Decodable Mini Book (4 pages, simple Hangul).
- * Uses Gemini 2.5 Flash API when `geminiApiKey` is configured,
- * and falls back to an instant local illustrated Royal Fairy-Ping story otherwise.
+ * Generates a personalized Teenieping Decodable Storybook (4 pages).
+ * Calls Vercel serverless endpoint `/api/story` powered by `gemini-4-hydrogen`,
+ * and falls back gracefully to a smart local custom story builder when offline or unbilled.
  */
 export async function generateDecodableBook({
   childName,
   mastery,
   geminiApiKey,
+  heroes = ['하츄핑'],
+  theme = '반짝 꽃밭 모험',
+  customPrompt = '',
+  difficulty = 'easy',
 }: GenerateBookParams): Promise<DecodableBook> {
-  const name = childName.trim() || '우리 아이';
+  const name = childName.trim() || '앤써니';
+  const chosenHeroes = heroes.length ? heroes.slice(0, 2) : ['하츄핑'];
   const knownSyllables = Object.values(mastery)
     .filter((m) => m.correct > 0)
     .map((m) => m.key)
     .slice(0, 12);
 
-  if (geminiApiKey && geminiApiKey.trim().length > 10) {
-    try {
-      const prompt = `당신은 48개월 유아 한글 읽기 전문가입니다.
-아이 이름: ${name}
-테마: 사랑스러운 캐치! 티니핑 마을 (하츄핑, 빛나핑, 초롱핑, 빤짝핑, 오로라핑)
-아이가 최근 연습한 글자/단어: ${knownSyllables.length ? knownSyllables.join(', ') : '가, 나, 사자, 오리, 우유'}
+  const artSet = pickSceneArt(theme, customPrompt);
+  const diffLabel =
+    difficulty === 'easy'
+      ? 'AI 맞춤 · 1단계 ✨'
+      : difficulty === 'batchim'
+        ? 'AI 맞춤 · 받침 ✨'
+        : 'AI 맞춤 · 긴 문장 ✨';
 
-규칙:
-1. 48개월 아이가 스스로 읽을 수 있도록 받침이 거의 없는 아주 쉬운 4페이지 동화책을 만들어주세요.
-2. 각 페이지는 3~4개의 짧은 어절(단어 배열)로 구성하세요.
-3. 반드시 아래 JSON 형식으로만 답하세요 (마크다운 코드블록 없이 순수 JSON):
-{
-  "title": "짧고 귀여운 제목",
-  "coverEmoji": "이모지 1개",
-  "pages": [
-    { "sceneBg": "#FFF4FA", "words": ["어절1", "어절2", "어절3"] }
-  ]
-}`;
+  try {
+    const res = await fetch('/api/story', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        childName: name,
+        heroes: chosenHeroes,
+        theme,
+        customPrompt,
+        difficulty,
+        knownSyllables,
+        clientApiKey: geminiApiKey?.trim() || undefined,
+      }),
+    });
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          geminiApiKey.trim()
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.8,
-            },
-          }),
-        }
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) {
-          const parsed = JSON.parse(rawText) as {
-            title: string;
-            coverEmoji: string;
-            pages: Array<{ sceneBg?: string; words: string[] }>;
-          };
-          if (parsed?.pages?.length) {
-            return {
-              id: `ai-book-${Date.now()}`,
-              title: parsed.title || `${name}의 반짝 로열핑 동화`,
-              levelLabel: 'AI 맞춤 동화 ✨',
-              coverEmoji: parsed.coverEmoji || '💖',
-              coverImageUrl: ROYAL_BOOK_ART[0],
-              isAiGenerated: true,
-              pages: parsed.pages.slice(0, 4).map((p, idx) => ({
-                imageUrl: ROYAL_BOOK_ART[idx % ROYAL_BOOK_ART.length],
-                sceneBg: p.sceneBg || '#FFF4FA',
-                words: p.words,
-              })),
-            };
-          }
-        }
+    if (res.ok) {
+      const data = (await res.json()) as {
+        story?: {
+          title?: string;
+          coverEmoji?: string;
+          pages?: Array<{ sceneBg?: string; words: string[] }>;
+        };
+      };
+      const parsed = data?.story;
+      if (parsed?.pages?.length) {
+        return {
+          id: `ai-book-${Date.now()}`,
+          title: parsed.title || `${name}과 ${chosenHeroes[0]}의 ${theme}`,
+          levelLabel: diffLabel,
+          coverEmoji: parsed.coverEmoji || '💖',
+          coverImageUrl: artSet[0],
+          isAiGenerated: true,
+          pages: parsed.pages.slice(0, 4).map((p, idx) => ({
+            imageUrl: artSet[idx % artSet.length],
+            sceneBg: p.sceneBg || '#FFF4FA',
+            words: p.words,
+          })),
+        };
       }
-    } catch {
-      // Fall through to local smart generator
     }
+  } catch {
+    // Fall through to local smart story builder
   }
 
-  const focusWord = knownSyllables[0] || '나비';
+  // Smart local custom story fallback reflecting chosen heroes, theme, and custom prompt
+  const hero1 = chosenHeroes[0];
+  const hero2 = chosenHeroes[1] || (hero1 === '하츄핑' ? '빛나핑' : '하츄핑');
+  const promptTokens = customPrompt
+    .replace(/[.!?,~]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2)
+    .slice(0, 2);
+  const keyTopic = promptTokens[0] || theme.split(' ')[0] || knownSyllables[0] || '보석';
+
   return {
     id: `ai-book-${Date.now()}`,
-    title: `${name}과 하츄핑의 보석 파티`,
+    title: customPrompt
+      ? `${hero1}의 ${keyTopic} 이야기`
+      : `${name}과 ${hero1}의 ${theme}`,
     levelLabel: '맞춤 동화 ✨',
-    coverEmoji: '👑',
-    coverImageUrl: '/books/fairy1_p4.webp',
+    coverEmoji: /우주|별/.test(theme)
+      ? '🌌'
+      : /생일|파티/.test(theme)
+        ? '🎂'
+        : /바다/.test(theme)
+          ? '🏖️'
+          : '👑',
+    coverImageUrl: artSet[0],
     isAiGenerated: true,
     pages: [
       {
-        imageUrl: '/books/fairy1_p1.webp',
+        imageUrl: artSet[0],
         sceneBg: '#FFF4FA',
-        words: ['하츄핑이', `${focusWord}`, '노래해요.'],
+        words: [`${hero1}이`, `${keyTopic}`, '놀러', '가요.'],
       },
       {
-        imageUrl: '/books/fairy1_p2.webp',
+        imageUrl: artSet[1],
         sceneBg: '#F6F3FF',
-        words: ['빤짝핑이랑', '방울을', '불어요.'],
+        words: [`${hero2}과`, '반갑게', '인사해요.'],
       },
       {
-        imageUrl: '/books/fairy1_p3.webp',
+        imageUrl: artSet[2],
         sceneBg: '#FFF8EC',
-        words: ['포도와', '우유가', '달콤해요.'],
+        words: [
+          difficulty === 'easy' ? '포도와' : '수박과',
+          '우유를',
+          '나눠요.',
+        ],
       },
       {
-        imageUrl: '/books/fairy1_p4.webp',
+        imageUrl: artSet[3],
         sceneBg: '#FFF2F8',
-        words: [`${name},`, '반짝', '최고예요!'],
+        words: [`${name},`, '우와!', '최고예요!'],
       },
     ],
   };

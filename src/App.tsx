@@ -405,10 +405,10 @@ export function App() {
                 }}
               >
                 <div className="jewel-card-main">
-                  <span className="jewel-tag">그림책 2권 + AI</span>
+                  <span className="jewel-tag">그림책 5권 + 내 동화</span>
                   <div className="jewel-card-text">
                     <h2>반짝 동화책</h2>
-                    <p>내가 먼저 읽는 그림책</p>
+                    <p>내가 먼저 읽고 직접 만드는 책</p>
                   </div>
                 </div>
                 <CharacterAvatar

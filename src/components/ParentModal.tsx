@@ -455,7 +455,7 @@ export const ParentModal: React.FC<Props> = ({
                 <div className="cloud-panel">
                   <div className="field-block">
                     <label className="field-label">
-                      <Sparkles size={15} /> Gemini API Key (AI 동화 생성)
+                      <Sparkles size={15} /> Gemini 4 Hydrogen API Key (선택 덮어쓰기)
                     </label>
                     <input
                       type="password"
@@ -464,10 +464,10 @@ export const ParentModal: React.FC<Props> = ({
                       onChange={(e) =>
                         onUpdate({ geminiApiKey: e.target.value })
                       }
-                      placeholder="AIza... (입력 시 Gemini 2.5 Flash로 맞춤 동화 생성)"
+                      placeholder="서버에 유료 키가 연결되어 있어요 (다른 키 사용 시만 입력)"
                     />
                     <p className="muted-note">
-                      비워두면 내장 체험판 로열핑 동화 생성기가 동작합니다.
+                      기본적으로 Vercel 서버에 안전하게 저장된 유료 키(Gemini 4 Hydrogen · 3.8 Flash TTS)가 자동 사용됩니다.
                     </p>
                   </div>
 

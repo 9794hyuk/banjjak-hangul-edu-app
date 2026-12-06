@@ -24,11 +24,22 @@ const KEY_TO_SPEECH_TEXT: Record<string, string> = {
   fairy2_p1: '빛나핑이 소풍을 가요.',
   fairy2_p2: '여우핑과 야옹핑이 와요.',
   fairy2_p3: '쿠키와 주스를 나눠요!',
+  fairy3_p1: '밤하늘에 별과 달이 떠요.',
+  fairy3_p2: '오로라핑과 행운핑이 웃어요.',
+  fairy3_p3: '반짝 별빛 최고야!',
+  fairy4_p1: '오늘은 달콤핑의 생일이에요!',
+  fairy4_p2: '초롱핑이 선물을 주어요.',
+  fairy4_p3: '다 같이 노래해요, 사랑해!',
+  fairy5_p1: '샤샤핑이 바다에 가요.',
+  fairy5_p2: '파도와 무지개가 반짝여요.',
+  fairy5_p3: '포실핑과 신나게 놀아요!',
 };
 
 let audioCtx: AudioContext | null = null;
 let currentAudioEl: HTMLAudioElement | null = null;
 let queueToken = 0;
+const ttsBlobCache = new Map<string, string>();
+let serverTtsDisabled = false;
 
 function getAudioCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -153,43 +164,80 @@ export function stopAllSpeech() {
   }
 }
 
-export function playOneClip(
+function playAudioUrl(url: string, onStarted?: () => void): Promise<boolean> {
+  return new Promise((resolve) => {
+    const el = new Audio(url);
+    currentAudioEl = el;
+    let started = false;
+    el.onended = () => resolve(started);
+    el.onerror = () => resolve(false);
+    el.play()
+      .then(() => {
+        started = true;
+        onStarted?.();
+      })
+      .catch(() => {
+        resolve(false);
+      });
+  });
+}
+
+async function fetchGeminiTtsUrl(text: string): Promise<string | null> {
+  if (serverTtsDisabled) return null;
+  const cached = ttsBlobCache.get(text);
+  if (cached) return cached;
+  try {
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (res.status === 402 || res.status === 404 || res.status === 503) {
+      serverTtsDisabled = true;
+      return null;
+    }
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.size) return null;
+    const blobUrl = URL.createObjectURL(blob);
+    ttsBlobCache.set(text, blobUrl);
+    return blobUrl;
+  } catch {
+    return null;
+  }
+}
+
+export async function playOneClip(
   keyOrText: string,
   onStarted?: () => void
 ): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined') {
-      resolve(false);
-      return;
-    }
-    const clean = String(keyOrText || '')
-      .replace(/[.!?,~]/g, '')
-      .trim();
-    const url = AUDIO_MANIFEST[keyOrText] ?? AUDIO_MANIFEST[clean];
-    if (url) {
-      const el = new Audio(url);
-      currentAudioEl = el;
-      let started = false;
-      el.onended = () => resolve(started);
-      el.onerror = () => resolve(false);
-      el.play()
-        .then(() => {
-          started = true;
-          onStarted?.();
-        })
-        .catch(() => {
-          resolve(false);
-        });
-      return;
-    }
+  if (typeof window === 'undefined') return false;
 
-    const spokenText = KEY_TO_SPEECH_TEXT[keyOrText] ?? clean;
-    if ('speechSynthesis' in window && spokenText) {
+  const clean = String(keyOrText || '')
+    .replace(/[.!?,~]/g, '')
+    .trim();
+  const url = AUDIO_MANIFEST[keyOrText] ?? AUDIO_MANIFEST[clean];
+  if (url) {
+    return playAudioUrl(url, onStarted);
+  }
+
+  const spokenText = KEY_TO_SPEECH_TEXT[keyOrText] ?? clean;
+  if (!spokenText) return false;
+
+  // Try Gemini 3.8 Flash TTS via /api/tts for dynamic custom stories/names
+  const serverUrl = await fetchGeminiTtsUrl(spokenText);
+  if (serverUrl) {
+    return playAudioUrl(serverUrl, onStarted);
+  }
+
+  // Natural-pitch browser fallback (avoid robotic pitch distortion)
+  return new Promise((resolve) => {
+    if ('speechSynthesis' in window) {
       try {
         const utter = new SpeechSynthesisUtterance(spokenText);
         utter.lang = 'ko-KR';
-        utter.rate = 0.92;
-        utter.pitch = 1.25;
+        utter.rate = 0.9;
+        utter.pitch = 1.0;
         const voices = window.speechSynthesis.getVoices();
         const koVoice = voices.find((v) => v.lang.startsWith('ko'));
         if (koVoice) utter.voice = koVoice;

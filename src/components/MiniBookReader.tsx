@@ -7,6 +7,8 @@ import {
   Home,
   Sparkles,
   Volume2,
+  Wand2,
+  X,
 } from 'lucide-react';
 import type {
   CustomCharacterOverride,
@@ -15,7 +17,7 @@ import type {
   RoyalPingCharacter,
 } from '../types/edu';
 import { getStarterBooks } from '../data/hangulCurriculum';
-import { getPingById } from '../data/themes';
+import { FEATURED_PINGS, getPingById } from '../data/themes';
 import {
   playFanfare,
   playPop,
@@ -23,8 +25,25 @@ import {
   playVoiceQueue,
   stopAllSpeech,
 } from '../services/audio';
-import { generateDecodableBook } from '../services/ai';
+import {
+  generateDecodableBook,
+  type StoryDifficulty,
+} from '../services/ai';
 import { CharacterAvatar } from './CharacterAvatar';
+
+const STORY_THEMES = [
+  { id: 'party', label: '🎂 생일 파티', value: '신나는 생일 파티' },
+  { id: 'space', label: '🌌 별빛 우주', value: '반짝 별빛 우주 여행' },
+  { id: 'ocean', label: '🏖️ 무지개 바다', value: '무지개 바다 탐험' },
+  { id: 'picnic', label: '🧺 숲속 소풍', value: '동물 친구와 숲속 소풍' },
+  { id: 'dino', label: '🦕 공룡 모험', value: '귀여운 공룡 친구 모험' },
+] as const;
+
+const STORY_DIFFICULTIES: { id: StoryDifficulty; label: string }[] = [
+  { id: 'easy', label: '1단계 · 받침 없음' },
+  { id: 'batchim', label: '2단계 · 쉬운 받침' },
+  { id: 'long', label: '3단계 · 문장 길게' },
+];
 
 interface Props {
   childName: string;
@@ -65,6 +84,17 @@ export const MiniBookReader: React.FC<Props> = ({
   const [finished, setFinished] = useState(false);
   const [generating, setGenerating] = useState(false);
 
+  // Custom Story Studio state
+  const [showCreator, setShowCreator] = useState(false);
+  const [selectedHeroes, setSelectedHeroes] = useState<string[]>([
+    activePartner.name,
+  ]);
+  const [selectedTheme, setSelectedTheme] = useState<string>(
+    STORY_THEMES[0].value
+  );
+  const [customPlot, setCustomPlot] = useState('');
+  const [difficulty, setDifficulty] = useState<StoryDifficulty>('easy');
+
   useEffect(() => {
     return () => {
       stopAllSpeech();
@@ -83,7 +113,20 @@ export const MiniBookReader: React.FC<Props> = ({
     void playVoiceQueue(['book_invite']);
   };
 
-  const handleGenerateAiBook = async () => {
+  const toggleHero = (heroName: string) => {
+    playPop();
+    setSelectedHeroes((prev) => {
+      if (prev.includes(heroName)) {
+        return prev.length > 1 ? prev.filter((h) => h !== heroName) : prev;
+      }
+      if (prev.length >= 2) {
+        return [prev[1], heroName];
+      }
+      return [...prev, heroName];
+    });
+  };
+
+  const handleGenerateCustomBook = async () => {
     if (generating) return;
     playSparkle();
     setGenerating(true);
@@ -92,8 +135,14 @@ export const MiniBookReader: React.FC<Props> = ({
         childName,
         mastery,
         geminiApiKey,
+        heroes: selectedHeroes,
+        theme: selectedTheme,
+        customPrompt: customPlot.trim(),
+        difficulty,
       });
       onAddAiBook(book);
+      setShowCreator(false);
+      setCustomPlot('');
       openBook(book);
     } finally {
       setGenerating(false);
@@ -107,8 +156,8 @@ export const MiniBookReader: React.FC<Props> = ({
       | { kind: 'ai' };
 
     const slots: ShelfSlot[] = [
-      ...allBooks.map((book) => ({ kind: 'book' as const, book })),
       { kind: 'ai' as const },
+      ...allBooks.map((book) => ({ kind: 'book' as const, book })),
     ];
     const perPage = 3;
     const totalPages = Math.max(1, Math.ceil(slots.length / perPage));
@@ -119,6 +168,12 @@ export const MiniBookReader: React.FC<Props> = ({
     );
 
     const auroraPing = getPingById('ping-aurora');
+    const heroCandidates = [
+      ...FEATURED_PINGS,
+      getPingById('tp-009'), // 왕자핑
+      getPingById('tp-010'), // 행운핑
+      getPingById('tp-012'), // 달콤핑
+    ];
 
     return (
       <div className="play-screen bookshelf-screen">
@@ -190,7 +245,10 @@ export const MiniBookReader: React.FC<Props> = ({
                 <button
                   key="ai-magic-card"
                   className="book-shelf-card ai-magic"
-                  onClick={handleGenerateAiBook}
+                  onClick={() => {
+                    playSparkle();
+                    setShowCreator(true);
+                  }}
                   disabled={generating}
                 >
                   <CharacterAvatar
@@ -202,10 +260,10 @@ export const MiniBookReader: React.FC<Props> = ({
                   />
                   <div className="book-shelf-meta">
                     <span className="book-level-pill ai">
-                      <Sparkles size={12} /> 마법 책 만들기
+                      <Wand2 size={12} /> Gemini 4 스토리
                     </span>
                     <div className="book-shelf-title">
-                      {generating ? '만드는 중...' : 'AI 맞춤 동화 ✨'}
+                      내 마음대로 동화 ✨
                     </div>
                   </div>
                 </button>
@@ -230,6 +288,131 @@ export const MiniBookReader: React.FC<Props> = ({
             );
           })}
         </div>
+
+        {/* Custom Story Creator Modal */}
+        {showCreator && (
+          <div
+            className="modal-backdrop"
+            onClick={() => !generating && setShowCreator(false)}
+          >
+            <div
+              className="story-creator-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="story-creator-head">
+                <h3>
+                  <Wand2 size={18} /> 내 마음대로 티니핑 동화 만들기
+                </h3>
+                <button
+                  type="button"
+                  className="btn-modal-close"
+                  disabled={generating}
+                  onClick={() => setShowCreator(false)}
+                  aria-label="닫기"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="story-creator-body">
+                <div className="creator-section">
+                  <div className="creator-label">
+                    1. 주인공 티니핑 고르기 (최대 2명)
+                  </div>
+                  <div className="creator-hero-row">
+                    {heroCandidates.map((ping) => {
+                      const dispName =
+                        customCharacters[ping.id]?.name || ping.name;
+                      const picked = selectedHeroes.includes(dispName);
+                      return (
+                        <button
+                          key={ping.id}
+                          type="button"
+                          className={`creator-hero-chip ${picked ? 'picked' : ''}`}
+                          onClick={() => toggleHero(dispName)}
+                        >
+                          <CharacterAvatar
+                            character={ping}
+                            override={customCharacters[ping.id]}
+                            size={28}
+                          />
+                          <span>{dispName}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="creator-section">
+                  <div className="creator-label">2. 배경·주제 고르기</div>
+                  <div className="creator-pill-row">
+                    {STORY_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`creator-pill ${
+                          selectedTheme === t.value ? 'active' : ''
+                        }`}
+                        onClick={() => {
+                          playPop();
+                          setSelectedTheme(t.value);
+                        }}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="creator-section">
+                  <div className="creator-label">
+                    3. 내 마음대로 줄거리 쓰기 (비워도 자동 완성!)
+                  </div>
+                  <input
+                    type="text"
+                    className="creator-plot-input"
+                    value={customPlot}
+                    onChange={(e) => setCustomPlot(e.target.value)}
+                    placeholder={`예: ${childName}가 ${selectedHeroes[0]}이랑 공룡을 만나서 수박을 나눠 먹는 이야기`}
+                    maxLength={140}
+                  />
+                </div>
+
+                <div className="creator-footer-row">
+                  <div className="creator-diff-group">
+                    {STORY_DIFFICULTIES.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        className={`creator-diff-btn ${
+                          difficulty === d.id ? 'active' : ''
+                        }`}
+                        onClick={() => {
+                          playPop();
+                          setDifficulty(d.id);
+                        }}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn-create-story-go"
+                    disabled={generating}
+                    onClick={() => void handleGenerateCustomBook()}
+                  >
+                    <Sparkles size={16} />
+                    <span>
+                      {generating ? '동화 만드는 중...' : '동화책 만들기!'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -15,7 +15,6 @@ import {
   playPop,
   playSparkle,
   playVoiceQueue,
-  speakKo,
   stopAllSpeech,
 } from '../services/audio';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -156,7 +155,7 @@ export const CollectionBook: React.FC<Props> = ({
                   onClick={() => {
                     if (isCaught) {
                       playSparkle();
-                      speakKo(`${displayName}! ${char.tagline}`);
+                      void playVoiceQueue([displayName, 'partner_hi']);
                     } else {
                       playPop();
                     }
@@ -166,7 +165,7 @@ export const CollectionBook: React.FC<Props> = ({
                       e.preventDefault();
                       if (isCaught) {
                         playSparkle();
-                        speakKo(`${displayName}! ${char.tagline}`);
+                        void playVoiceQueue([displayName, 'partner_hi']);
                       }
                     }
                   }}

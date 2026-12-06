@@ -331,5 +331,86 @@ export function getStarterBooks(childName: string): DecodableBook[] {
         },
       ],
     },
+    {
+      id: 'book-aurora-space',
+      title: '오로라핑의 별빛 우주',
+      levelLabel: '3단계 · 쉬운 받침 우주',
+      coverEmoji: '🌌',
+      coverImageUrl: '/books/fairy3_p1.webp',
+      pages: [
+        {
+          imageUrl: '/books/fairy3_p1.webp',
+          audioKey: 'fairy3_p1',
+          sceneBg: '#F4F0FF',
+          words: ['밤하늘에', '별과', '달이', '떠요.'],
+        },
+        {
+          imageUrl: '/books/fairy3_p2.webp',
+          audioKey: 'fairy3_p2',
+          sceneBg: '#F6F3FF',
+          words: ['오로라핑과', '행운핑이', '웃어요.'],
+        },
+        {
+          imageUrl: '/books/fairy3_p3.webp',
+          audioKey: 'fairy3_p3',
+          sceneBg: '#FFF6FB',
+          words: [`${name},`, '반짝', '별빛', '최고야!'],
+        },
+      ],
+    },
+    {
+      id: 'book-sweet-party',
+      title: '달콤핑의 생일 파티',
+      levelLabel: '3단계 · 신나는 생일',
+      coverEmoji: '🎂',
+      coverImageUrl: '/books/fairy4_p1.webp',
+      pages: [
+        {
+          imageUrl: '/books/fairy4_p1.webp',
+          audioKey: 'fairy4_p1',
+          sceneBg: '#FFF4F8',
+          words: ['오늘은', '달콤핑의', '생일이에요!'],
+        },
+        {
+          imageUrl: '/books/fairy4_p2.webp',
+          audioKey: 'fairy4_p2',
+          sceneBg: '#FFF9EC',
+          words: ['초롱핑이', '선물을', '주어요.'],
+        },
+        {
+          imageUrl: '/books/fairy4_p3.webp',
+          audioKey: 'fairy4_p3',
+          sceneBg: '#FFF0F7',
+          words: ['다 같이', '노래해요,', '사랑해!'],
+        },
+      ],
+    },
+    {
+      id: 'book-shasha-ocean',
+      title: '샤샤핑의 무지개 바다',
+      levelLabel: '2단계 · 반짝 바다 여행',
+      coverEmoji: '🏖️',
+      coverImageUrl: '/books/fairy5_p1.webp',
+      pages: [
+        {
+          imageUrl: '/books/fairy5_p1.webp',
+          audioKey: 'fairy5_p1',
+          sceneBg: '#EEF9FF',
+          words: ['샤샤핑이', '바다에', '가요.'],
+        },
+        {
+          imageUrl: '/books/fairy5_p2.webp',
+          audioKey: 'fairy5_p2',
+          sceneBg: '#F0FDFA',
+          words: ['파도와', '무지개가', '반짝여요.'],
+        },
+        {
+          imageUrl: '/books/fairy5_p3.webp',
+          audioKey: 'fairy5_p3',
+          sceneBg: '#FFF5FA',
+          words: ['포실핑과', '신나게', '놀아요!'],
+        },
+      ],
+    },
   ];
 }
