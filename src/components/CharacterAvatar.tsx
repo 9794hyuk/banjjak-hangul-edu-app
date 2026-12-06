@@ -6,6 +6,8 @@ interface Props {
   override?: CustomCharacterOverride;
   size?: number;
   className?: string;
+  variant?: 'medallion' | 'standee';
+  silhouette?: boolean;
 }
 
 export const CharacterAvatar: React.FC<Props> = ({
@@ -13,9 +15,25 @@ export const CharacterAvatar: React.FC<Props> = ({
   override,
   size = 96,
   className = '',
+  variant = 'medallion',
+  silhouette = false,
 }) => {
   const src = override?.imageDataUrl || character.imageUrl;
   const alt = override?.name || character.name;
+
+  if (variant === 'standee') {
+    return (
+      <div
+        className={`avatar-standee ${silhouette ? 'silhouette' : ''} ${className}`}
+        style={{
+          width: size,
+          height: size,
+        }}
+      >
+        <img src={src} alt={silhouette ? '신비한 티니핑' : alt} draggable={false} />
+      </div>
+    );
+  }
 
   return (
     <div

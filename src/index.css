@@ -117,8 +117,37 @@ button:disabled {
 .avatar-royal-frame img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  padding: 6%;
   display: block;
+  filter: drop-shadow(0 2px 4px rgba(53, 35, 66, 0.14));
+}
+
+.avatar-standee {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-standee img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 7px 14px rgba(217, 59, 125, 0.22));
+  transition: transform 0.2s ease;
+}
+
+.avatar-standee.silhouette img {
+  filter: brightness(0) saturate(0) opacity(0.24)
+    drop-shadow(0 2px 6px rgba(155, 107, 255, 0.2));
+}
+
+.brand-mini-avatar {
+  border-width: 2.5px;
+  box-shadow: 0 3px 8px rgba(255, 92, 158, 0.22);
 }
 
 /* ==================== HOME SCREEN ==================== */
@@ -275,6 +304,14 @@ button:disabled {
   border-width: 5px;
 }
 
+.home-mascot-standee {
+  width: clamp(92px, 21vh, 174px) !important;
+  height: clamp(92px, 21vh, 174px) !important;
+  position: relative;
+  z-index: 1;
+  animation: floatBob 3.2s ease-in-out infinite;
+}
+
 .home-greeting-bubble h1 {
   margin: 0 0 3px;
   font-family: var(--font-display);
@@ -354,11 +391,12 @@ button:disabled {
 .jewel-activity-card {
   position: relative;
   border-radius: clamp(22px, 2.8vw, 32px);
-  padding: clamp(12px, 2vh, 22px) clamp(14px, 2vw, 24px);
+  padding: clamp(12px, 2vh, 22px) clamp(14px, 2vw, 22px);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   justify-content: space-between;
-  align-items: stretch;
+  align-items: center;
+  gap: clamp(8px, 1.2vw, 16px);
   text-align: left;
   min-height: 0;
   border: 3px solid rgba(255, 255, 255, 0.92);
@@ -402,9 +440,33 @@ button:disabled {
   transform: translateY(-2px);
 }
 
+.jewel-activity-card:hover .jewel-card-standee {
+  transform: scale(1.06) rotate(-2deg);
+}
+
 .jewel-activity-card:active {
   transform: translateY(4px);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+}
+
+.jewel-card-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  position: relative;
+  z-index: 1;
+}
+
+.jewel-card-standee {
+  width: clamp(68px, 14.5vh, 120px) !important;
+  height: clamp(68px, 14.5vh, 120px) !important;
+  position: relative;
+  z-index: 1;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .jewel-card-top {
@@ -610,6 +672,11 @@ button:disabled {
   width: clamp(62px, 12vh, 96px) !important;
   height: clamp(62px, 12vh, 96px) !important;
   border-width: 3.5px;
+}
+
+.stage-ping-standee {
+  width: clamp(64px, 12.5vh, 102px) !important;
+  height: clamp(64px, 12.5vh, 102px) !important;
 }
 
 .big-stage-card.rose {
@@ -1931,6 +1998,38 @@ button:disabled {
   box-shadow: 0 3px 10px rgba(255, 92, 158, 0.25);
 }
 
+.pings-collection-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pings-filter-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #f4c2dc;
+  font-family: var(--font-display);
+  font-size: clamp(0.76rem, 1.35vw, 0.9rem);
+  color: var(--pink-dark);
+  white-space: nowrap;
+  box-shadow: 0 3px 0 #eeb5d0;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.pings-filter-pill.active {
+  background: var(--pink);
+  border-color: var(--pink-dark);
+  color: #ffffff;
+  box-shadow: 0 3px 0 var(--pink-dark);
+}
+
+.pings-filter-pill:active {
+  transform: translateY(2px);
+}
+
 .pings-collection-grid {
   flex: 1;
   min-height: 0;
@@ -1973,6 +2072,37 @@ button:disabled {
   border-color: #dec7d8;
   box-shadow: none;
   cursor: default;
+}
+
+.collect-standee-avatar {
+  width: clamp(50px, 10vh, 74px) !important;
+  height: clamp(50px, 10vh, 74px) !important;
+}
+
+.ping-silhouette-wrap {
+  position: relative;
+  width: clamp(50px, 10vh, 70px);
+  height: clamp(50px, 10vh, 70px);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ping-silhouette-lock {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #dec7d8;
+  color: #8c7399;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(53, 35, 66, 0.12);
 }
 
 .ping-locked-badge {
@@ -2421,6 +2551,23 @@ button:disabled {
   cursor: pointer;
 }
 
+.btn-pack-primary {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff79b0, #a577ff);
+  border: 1.5px solid #ff5c9e;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(255, 92, 158, 0.22);
+}
+
 .pack-notice-pill {
   padding: 6px 12px;
   border-radius: 10px;
@@ -2505,6 +2652,11 @@ button:disabled {
     border-width: 3px;
   }
 
+  .home-mascot-standee {
+    width: 76px !important;
+    height: 76px !important;
+  }
+
   .partner-strip {
     padding: 3px 8px;
     gap: 5px;
@@ -2530,6 +2682,11 @@ button:disabled {
     border-radius: 18px;
   }
 
+  .jewel-card-standee {
+    width: 64px !important;
+    height: 64px !important;
+  }
+
   .jewel-card-avatar .avatar-royal-frame {
     width: 42px !important;
     height: 42px !important;
@@ -2549,6 +2706,11 @@ button:disabled {
     width: 52px !important;
     height: 52px !important;
     border-width: 2.5px;
+  }
+
+  .stage-ping-standee {
+    width: 54px !important;
+    height: 54px !important;
   }
 
   .big-stage-card {
@@ -2675,21 +2837,55 @@ button:disabled {
     border-radius: 14px;
   }
 
+  .pings-collection-wrap {
+    gap: 4px;
+  }
+
+  .pings-collection-grid.four-by-two {
+    gap: 6px 8px;
+    padding-bottom: 0;
+  }
+
+  .pings-filter-pill {
+    padding: 4px 9px;
+    font-size: 0.72rem;
+  }
+
+  .pings-pager .btn-nav-circle.sm {
+    width: 28px;
+    height: 28px;
+  }
+
+  .pings-pager .shelf-page-num {
+    font-size: 0.82rem;
+  }
+
   .ping-collect-card {
-    padding: 6px 8px;
-    gap: 7px;
-    border-radius: 18px;
+    padding: 5px 7px;
+    gap: 6px;
+    border-radius: 16px;
+  }
+
+  .collect-standee-avatar,
+  .ping-silhouette-wrap {
+    width: 46px !important;
+    height: 46px !important;
+  }
+
+  .ping-silhouette-lock {
+    width: 17px;
+    height: 17px;
   }
 
   .ping-collect-card .avatar-royal-frame,
   .ping-locked-badge {
-    width: 48px !important;
-    height: 48px !important;
+    width: 46px !important;
+    height: 46px !important;
     border-width: 2.5px;
   }
 
   .ping-collect-name {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .btn-partner-pick {
@@ -2712,7 +2908,8 @@ button:disabled {
     flex-wrap: wrap;
   }
 
-  .home-mascot-avatar {
+  .home-mascot-avatar,
+  .home-mascot-standee {
     width: 74px !important;
     height: 74px !important;
   }
@@ -2753,6 +2950,16 @@ button:disabled {
 }
 
 /* ==================== ANIMATIONS ==================== */
+@keyframes floatBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
 @keyframes pop-in {
   0% {
     opacity: 0;

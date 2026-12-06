@@ -222,7 +222,7 @@ export const SoundCatchGame: React.FC<Props> = ({
               <span>
                 {mode === 'review'
                   ? '헷갈렸던 글자! 3개 맞히면 슈퍼 캐치!'
-                  : '3개 연속 맞히면 슈퍼 로열핑 캐치!'}
+                  : '3개 연속 맞히면 슈퍼 티니핑 캐치!'}
               </span>
             </div>
           </button>
@@ -273,14 +273,15 @@ export const SoundCatchGame: React.FC<Props> = ({
             <CharacterAvatar
               character={rewardChar}
               override={customCharacters[rewardChar.id]}
-              size={92}
+              size={108}
+              variant="standee"
             />
             <div className="catch-toast-copy">
               <div className="catch-badge">
                 {superCatch ? '슈퍼 하트 콤보 보너스! (+2⭐)' : ROYAL_THEME.catchPhrase}
               </div>
               <div className="catch-title">
-                {round.target.emoji} {round.target.word} 정답! ({rewardChar.name})
+                {round.target.emoji} {round.target.word} 정답! ({customCharacters[rewardChar.id]?.name || rewardChar.name})
               </div>
             </div>
           </div>

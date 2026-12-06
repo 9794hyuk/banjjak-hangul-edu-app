@@ -196,7 +196,8 @@ export const MiniBookReader: React.FC<Props> = ({
                   <CharacterAvatar
                     character={auroraPing}
                     override={customCharacters[auroraPing.id]}
-                    size={120}
+                    size={126}
+                    variant="standee"
                     className="ai-shelf-avatar"
                   />
                   <div className="book-shelf-meta">
@@ -336,7 +337,8 @@ export const MiniBookReader: React.FC<Props> = ({
             <CharacterAvatar
               character={activePartner}
               override={customCharacters[activePartner.id]}
-              size={112}
+              size={118}
+              variant="standee"
             />
             <div className="complete-copy">
               <div className="complete-badge">🏆 혼자서 책 한 권 완독!</div>

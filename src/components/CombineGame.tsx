@@ -1024,7 +1024,8 @@ export const CombineGame: React.FC<Props> = ({
             <CharacterAvatar
               character={rewardChar}
               override={customCharacters[rewardChar.id]}
-              size={92}
+              size={108}
+              variant="standee"
             />
             <div className="catch-toast-copy">
               <div className="catch-badge">{toastInfo.badge}</div>

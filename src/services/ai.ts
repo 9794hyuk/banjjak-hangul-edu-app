@@ -36,7 +36,7 @@ export async function generateDecodableBook({
     try {
       const prompt = `당신은 48개월 유아 한글 읽기 전문가입니다.
 아이 이름: ${name}
-테마: 사랑스러운 반짝 로열 요정핑 마을 (하트핑, 별빛핑, 무지개 성)
+테마: 사랑스러운 캐치! 티니핑 마을 (하츄핑, 빛나핑, 초롱핑, 빤짝핑, 오로라핑)
 아이가 최근 연습한 글자/단어: ${knownSyllables.length ? knownSyllables.join(', ') : '가, 나, 사자, 오리, 우유'}
 
 규칙:
@@ -102,7 +102,7 @@ export async function generateDecodableBook({
   const focusWord = knownSyllables[0] || '나비';
   return {
     id: `ai-book-${Date.now()}`,
-    title: `${name}과 하트핑의 보석 파티`,
+    title: `${name}과 하츄핑의 보석 파티`,
     levelLabel: '맞춤 동화 ✨',
     coverEmoji: '👑',
     coverImageUrl: '/books/fairy1_p4.webp',
@@ -111,12 +111,12 @@ export async function generateDecodableBook({
       {
         imageUrl: '/books/fairy1_p1.webp',
         sceneBg: '#FFF4FA',
-        words: ['하트핑이', `${focusWord}`, '노래해요.'],
+        words: ['하츄핑이', `${focusWord}`, '노래해요.'],
       },
       {
         imageUrl: '/books/fairy1_p2.webp',
         sceneBg: '#F6F3FF',
-        words: ['민트핑이랑', '방울을', '불어요.'],
+        words: ['빤짝핑이랑', '방울을', '불어요.'],
       },
       {
         imageUrl: '/books/fairy1_p3.webp',

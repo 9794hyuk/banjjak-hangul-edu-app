@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Crown,
   Heart,
   RotateCw,
   Settings,
@@ -206,6 +205,13 @@ export function App() {
   const unlockedPings = ROYAL_PINGS.filter((p) =>
     state.caughtIds.includes(p.id)
   );
+  const partnerBarPings = useMemo(() => {
+    const firstFive = unlockedPings.slice(0, 5);
+    if (!firstFive.some((p) => p.id === activePartner.id)) {
+      return [activePartner, ...unlockedPings.filter((p) => p.id !== activePartner.id).slice(0, 4)];
+    }
+    return firstFive;
+  }, [unlockedPings, activePartner]);
 
   const starPing = getPingById('ping-star');
   const berryPing = getPingById('ping-berry');
@@ -215,6 +221,7 @@ export function App() {
   const mintPing = getPingById('ping-mint');
   const auroraPing = getPingById('ping-aurora');
   const chocoPing = getPingById('ping-choco');
+  const luckyPing = getPingById('tp-010');
 
   return (
     <div className="app-shell">
@@ -237,9 +244,12 @@ export function App() {
         <div className="home-screen">
           <header className="home-topbar">
             <div className="brand-badge">
-              <span className="brand-crown">
-                <Crown size={20} fill="#FFB800" color="#D97706" />
-              </span>
+              <CharacterAvatar
+                character={heartPing}
+                override={state.customCharacters[heartPing.id]}
+                size={34}
+                className="brand-mini-avatar"
+              />
               <span className="brand-name">{ROYAL_THEME.brandName}</span>
             </div>
 
@@ -291,8 +301,9 @@ export function App() {
                 <CharacterAvatar
                   character={activePartner}
                   override={state.customCharacters[activePartner.id]}
-                  size={158}
-                  className="home-mascot-avatar"
+                  size={168}
+                  variant="standee"
+                  className="home-mascot-standee"
                 />
               </button>
 
@@ -317,9 +328,9 @@ export function App() {
                 </button>
               </div>
 
-              {unlockedPings.length > 1 && (
-                <div className="partner-strip" aria-label="내 로열핑 친구 바꾸기">
-                  {unlockedPings.slice(0, 4).map((p) => {
+              {partnerBarPings.length > 1 && (
+                <div className="partner-strip" aria-label="내 티니핑 친구 바꾸기">
+                  {partnerBarPings.map((p) => {
                     const isActive = p.id === activePartner.id;
                     return (
                       <button
@@ -335,7 +346,7 @@ export function App() {
                         <CharacterAvatar
                           character={p}
                           override={state.customCharacters[p.id]}
-                          size={38}
+                          size={36}
                         />
                       </button>
                     );
@@ -350,40 +361,40 @@ export function App() {
                 className="jewel-activity-card card-combine"
                 onClick={() => navigateTo('combine-select')}
               >
-                <div className="jewel-card-top">
-                  <div className="jewel-card-avatar">
-                    <CharacterAvatar
-                      character={starPing}
-                      override={state.customCharacters[starPing.id]}
-                      size={66}
-                    />
-                  </div>
+                <div className="jewel-card-main">
                   <span className="jewel-tag">1~4단계 · 받침!</span>
+                  <div className="jewel-card-text">
+                    <h2>마법 글자 합체</h2>
+                    <p>1~4단계 · 받침 합체까지!</p>
+                  </div>
                 </div>
-                <div className="jewel-card-text">
-                  <h2>마법 글자 합체</h2>
-                  <p>1~4단계 · 받침 합체까지!</p>
-                </div>
+                <CharacterAvatar
+                  character={starPing}
+                  override={state.customCharacters[starPing.id]}
+                  size={114}
+                  variant="standee"
+                  className="jewel-card-standee"
+                />
               </button>
 
               <button
                 className="jewel-activity-card card-catch"
                 onClick={() => navigateTo('catch-select')}
               >
-                <div className="jewel-card-top">
-                  <div className="jewel-card-avatar">
-                    <CharacterAvatar
-                      character={berryPing}
-                      override={state.customCharacters[berryPing.id]}
-                      size={66}
-                    />
-                  </div>
+                <div className="jewel-card-main">
                   <span className="jewel-tag">3콤보 캐치!</span>
+                  <div className="jewel-card-text">
+                    <h2>소리 듣고 캐치!</h2>
+                    <p>그림 · 글자 · 복습 미션</p>
+                  </div>
                 </div>
-                <div className="jewel-card-text">
-                  <h2>소리 듣고 캐치!</h2>
-                  <p>그림 · 글자 · 복습 미션</p>
-                </div>
+                <CharacterAvatar
+                  character={berryPing}
+                  override={state.customCharacters[berryPing.id]}
+                  size={114}
+                  variant="standee"
+                  className="jewel-card-standee"
+                />
               </button>
 
               <button
@@ -393,43 +404,43 @@ export function App() {
                   navigateTo('books-select');
                 }}
               >
-                <div className="jewel-card-top">
-                  <div className="jewel-card-avatar">
-                    <CharacterAvatar
-                      character={heartPing}
-                      override={state.customCharacters[heartPing.id]}
-                      size={66}
-                    />
-                  </div>
+                <div className="jewel-card-main">
                   <span className="jewel-tag">그림책 2권 + AI</span>
+                  <div className="jewel-card-text">
+                    <h2>반짝 동화책</h2>
+                    <p>내가 먼저 읽는 그림책</p>
+                  </div>
                 </div>
-                <div className="jewel-card-text">
-                  <h2>반짝 동화책</h2>
-                  <p>내가 먼저 읽는 그림책</p>
-                </div>
+                <CharacterAvatar
+                  character={heartPing}
+                  override={state.customCharacters[heartPing.id]}
+                  size={114}
+                  variant="standee"
+                  className="jewel-card-standee"
+                />
               </button>
 
               <button
                 className="jewel-activity-card card-collection"
                 onClick={() => navigateTo('collection')}
               >
-                <div className="jewel-card-top">
-                  <div className="jewel-card-avatar">
-                    <CharacterAvatar
-                      character={rainbowPing}
-                      override={state.customCharacters[rainbowPing.id]}
-                      size={66}
-                    />
-                  </div>
+                <div className="jewel-card-main">
                   <span className="jewel-tag">
                     <Sparkles size={12} /> {unlockedPings.length}/
                     {ROYAL_PINGS.length} 캐치
                   </span>
+                  <div className="jewel-card-text">
+                    <h2>하트 캐치북</h2>
+                    <p>모은 티니핑 · 낱말 도감</p>
+                  </div>
                 </div>
-                <div className="jewel-card-text">
-                  <h2>하트 캐치북</h2>
-                  <p>모은 로열핑 · 낱말 도감</p>
-                </div>
+                <CharacterAvatar
+                  character={rainbowPing}
+                  override={state.customCharacters[rainbowPing.id]}
+                  size={114}
+                  variant="standee"
+                  className="jewel-card-standee"
+                />
               </button>
             </section>
           </main>
@@ -474,8 +485,9 @@ export function App() {
               <CharacterAvatar
                 character={peachPing}
                 override={state.customCharacters[peachPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={94}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-card-body">
                 <div className="stage-top-row">
@@ -503,8 +515,9 @@ export function App() {
               <CharacterAvatar
                 character={starPing}
                 override={state.customCharacters[starPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={94}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-card-body">
                 <div className="stage-top-row">
@@ -532,8 +545,9 @@ export function App() {
               <CharacterAvatar
                 character={mintPing}
                 override={state.customCharacters[mintPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={94}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-card-body">
                 <div className="stage-top-row">
@@ -559,8 +573,9 @@ export function App() {
               <CharacterAvatar
                 character={auroraPing}
                 override={state.customCharacters[auroraPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={94}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-card-body">
                 <div className="stage-top-row">
@@ -624,8 +639,9 @@ export function App() {
               <CharacterAvatar
                 character={berryPing}
                 override={state.customCharacters[berryPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={96}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-visual-demo">🦁 사자</div>
               <h3>그림 + 낱말 찾기</h3>
@@ -641,10 +657,11 @@ export function App() {
             >
               <div className="stage-badge-pill">2단계 ⭐</div>
               <CharacterAvatar
-                character={auroraPing}
-                override={state.customCharacters[auroraPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                character={luckyPing}
+                override={state.customCharacters[luckyPing.id]}
+                size={96}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-visual-demo">사</div>
               <h3>글자만 보고 찾기</h3>
@@ -662,8 +679,9 @@ export function App() {
               <CharacterAvatar
                 character={chocoPing}
                 override={state.customCharacters[chocoPing.id]}
-                size={84}
-                className="stage-ping-avatar"
+                size={96}
+                variant="standee"
+                className="stage-ping-standee"
               />
               <div className="stage-visual-demo">💖 3콤보</div>
               <h3>맞춤 복습 캐치</h3>

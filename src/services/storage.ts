@@ -7,7 +7,7 @@ const VALID_PING_IDS = new Set(ROYAL_PINGS.map((p) => p.id));
 export const DEFAULT_APP_STATE: AppState = {
   childName: '앤써니',
   activePartnerId: 'ping-heart',
-  caughtIds: ['ping-heart', 'ping-star'],
+  caughtIds: ['ping-heart', 'ping-star', 'ping-berry', 'ping-mint'],
   starsToday: 0,
   dailyGoal: 5,
   mastery: {},
@@ -31,12 +31,11 @@ function normalizeState(raw: Partial<AppState> | null | undefined): AppState {
   const filteredCaught = (merged.caughtIds || []).filter(
     (id) => id.startsWith('word-') || VALID_PING_IDS.has(id)
   );
-  if (!filteredCaught.includes('ping-heart')) {
-    filteredCaught.unshift('ping-heart');
-  }
-  if (!filteredCaught.includes('ping-star')) {
-    filteredCaught.push('ping-star');
-  }
+  ['ping-heart', 'ping-star', 'ping-berry', 'ping-mint'].forEach((starterId) => {
+    if (!filteredCaught.includes(starterId)) {
+      filteredCaught.push(starterId);
+    }
+  });
   merged.caughtIds = Array.from(new Set(filteredCaught));
 
   merged.aiBooks = (merged.aiBooks || []).map((book) => ({

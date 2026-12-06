@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppState } from '../types/edu';
-import { ROYAL_PINGS } from '../data/themes';
+import { FEATURED_PINGS, ROYAL_PINGS } from '../data/themes';
 import {
   compressImageFileToDataUrl,
   exportCustomPackJson,
@@ -69,13 +69,13 @@ export const ParentModal: React.FC<Props> = ({
   };
 
   const handleBulkUpload = async (files: FileList) => {
-    const fileArr = Array.from(files).slice(0, ROYAL_PINGS.length);
+    const fileArr = Array.from(files).slice(0, FEATURED_PINGS.length);
     if (!fileArr.length) return;
     const nextOverrides = { ...state.customCharacters };
 
     for (let i = 0; i < fileArr.length; i++) {
       const f = fileArr[i];
-      const targetSlot = ROYAL_PINGS[i];
+      const targetSlot = FEATURED_PINGS[i];
       try {
         const dataUrl = await compressImageFileToDataUrl(f);
         const inferred = inferCharacterNameFromFilename(f.name);
@@ -291,10 +291,67 @@ export const ParentModal: React.FC<Props> = ({
 
                   <div className="field-block">
                     <label className="field-label">
-                      💖 우리 집 티니핑 사진팩 (기기 로컬 저장)
+                      💖 170마리 티니핑 도감 관리
                     </label>
                     <p className="muted-note">
-                      저장해 두신 티니핑 사진을 올리면 홈·카드·합체·동화책·도감 전체가 해당 캐릭터로 바로 바뀝니다! (파일명 예: <code>하츄핑.png</code> → 이름 자동 입력)
+                      놀이를 통해 하나씩 모으거나, 원하실 때 도감에 있는 {ROYAL_PINGS.length}종 티니핑을 한 번에 열어둘 수 있어요.
+                    </p>
+                    <div className="pack-backup-row">
+                      <button
+                        type="button"
+                        className="btn-pack-primary"
+                        onClick={() => {
+                          const existingWords = state.caughtIds.filter((id) =>
+                            id.startsWith('word-')
+                          );
+                          onUpdate({
+                            caughtIds: Array.from(
+                              new Set([
+                                ...ROYAL_PINGS.map((p) => p.id),
+                                ...existingWords,
+                              ])
+                            ),
+                          });
+                          setPackNotice(
+                            `${ROYAL_PINGS.length}마리 티니핑 친구들을 모두 열었어요!`
+                          );
+                        }}
+                      >
+                        <Sparkles size={14} /> 티니핑 {ROYAL_PINGS.length}마리 전부 열기
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pack-io"
+                        onClick={() => {
+                          const existingWords = state.caughtIds.filter((id) =>
+                            id.startsWith('word-')
+                          );
+                          onUpdate({
+                            activePartnerId: 'ping-heart',
+                            caughtIds: Array.from(
+                              new Set([
+                                'ping-heart',
+                                'ping-star',
+                                'ping-berry',
+                                'ping-mint',
+                                ...existingWords,
+                              ])
+                            ),
+                          });
+                          setPackNotice('기본 4마리 로열 티니핑 상태로 되돌렸어요.');
+                        }}
+                      >
+                        <RotateCcw size={14} /> 기본 4마리로 되돌리기
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field-block">
+                    <label className="field-label">
+                      📸 우리 집 티니핑 사진팩 커스텀 (기기 로컬 저장)
+                    </label>
+                    <p className="muted-note">
+                      원하는 사진을 올리면 대표 8종 티니핑 슬롯을 내 사진으로 바꿀 수 있어요!
                     </p>
 
                     <div className="pack-bulk-toolbar">
@@ -344,7 +401,7 @@ export const ParentModal: React.FC<Props> = ({
                     )}
 
                     <div className="custom-char-list">
-                      {ROYAL_PINGS.map((char) => {
+                      {FEATURED_PINGS.map((char) => {
                         const ov = state.customCharacters[char.id];
                         return (
                           <div key={char.id} className="custom-char-row">

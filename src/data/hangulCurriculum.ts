@@ -273,7 +273,7 @@ export function getStarterBooks(childName: string): DecodableBook[] {
   return [
     {
       id: 'book-fairy-butterfly',
-      title: '하트핑과 아기 나비',
+      title: '하츄핑과 나비핑의 꽃밭',
       levelLabel: '1단계 · 받침 없는 첫 책',
       coverEmoji: '🦋',
       coverImageUrl: '/books/fairy1_p1.webp',
@@ -288,7 +288,7 @@ export function getStarterBooks(childName: string): DecodableBook[] {
           imageUrl: '/books/fairy1_p2.webp',
           audioKey: 'fairy1_p2',
           sceneBg: '#F6F3FF',
-          words: ['하트핑이', '나비를', '보아요.'],
+          words: ['하츄핑이', '나비를', '보아요.'],
         },
         {
           imageUrl: '/books/fairy1_p3.webp',
@@ -306,8 +306,8 @@ export function getStarterBooks(childName: string): DecodableBook[] {
     },
     {
       id: 'book-star-picnic',
-      title: '별빛핑의 보석 소풍',
-      levelLabel: '2단계 · 동물 친구 소풍',
+      title: '빛나핑의 반짝 소풍',
+      levelLabel: '2단계 · 티니핑 친구 소풍',
       coverEmoji: '🌟',
       coverImageUrl: '/books/fairy2_p1.webp',
       pages: [
@@ -315,13 +315,13 @@ export function getStarterBooks(childName: string): DecodableBook[] {
           imageUrl: '/books/fairy2_p1.webp',
           audioKey: 'fairy2_p1',
           sceneBg: '#FFFBEB',
-          words: ['별빛핑이', '소풍을', '가요.'],
+          words: ['빛나핑이', '소풍을', '가요.'],
         },
         {
           imageUrl: '/books/fairy2_p2.webp',
           audioKey: 'fairy2_p2',
           sceneBg: '#F0FAFF',
-          words: ['사자와', '오리가', '와요.'],
+          words: ['여우핑과', '야옹핑이', '와요.'],
         },
         {
           imageUrl: '/books/fairy2_p3.webp',

@@ -1,7 +1,7 @@
 {
-  "name": "반짝 로열핑 한글 놀이터",
-  "short_name": "한글놀이터",
-  "description": "아이 혼자 읽는 반짝 로열핑 한글 동화 · 글자 합체 놀이터",
+  "name": "캐치! 반짝 티니핑 한글 놀이터",
+  "short_name": "티니핑한글",
+  "description": "앤써니와 실제 티니핑 친구들이 함께 읽는 한글 동화 · 글자 합체 놀이터",
   "start_url": "/",
   "display": "standalone",
   "orientation": "landscape",
