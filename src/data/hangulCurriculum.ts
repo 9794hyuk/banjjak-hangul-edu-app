@@ -17,19 +17,30 @@ export const JUNG_LIST = [
   'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ',
 ];
 
-export function composeHangul(cho: string, jung: string): string {
+export const JONG_LIST = [
+  '', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ',
+  'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ',
+  'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+
+export const CORE_BATCHIM_CHARS = ['ㄱ', 'ㄴ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ'] as const;
+
+export function composeHangul(cho: string, jung: string, jong = ''): string {
   const choIdx = CHO_LIST.indexOf(cho);
   const jungIdx = JUNG_LIST.indexOf(jung);
-  if (choIdx === -1 || jungIdx === -1) return '';
-  return String.fromCharCode(0xac00 + (choIdx * 21 + jungIdx) * 28);
+  const jongIdx = JONG_LIST.indexOf(jong);
+  if (choIdx === -1 || jungIdx === -1 || jongIdx === -1) return '';
+  return String.fromCharCode(0xac00 + (choIdx * 21 + jungIdx) * 28 + jongIdx);
 }
 
 export function decomposeSyllable(ch: string): SyllablePart {
   const code = ch.charCodeAt(0) - 0xac00;
+  const jongIdx = code % 28;
   return {
     target: ch,
     cho: CHO_LIST[Math.floor(code / 588)],
     jung: JUNG_LIST[Math.floor((code % 588) / 28)],
+    jong: JONG_LIST[jongIdx] ?? '',
   };
 }
 
@@ -174,22 +185,87 @@ const RAW_WORDS: readonly [string, string, WordCategory][] = [
   ['자유', '🕊️', '사람·세상'],
 ];
 
-export const HANGUL_WORDS: HangulWord[] = RAW_WORDS.map(([word, emoji, category]) => {
-  const s1 = decomposeSyllable(word[0]);
-  const s2 = decomposeSyllable(word[1]);
-  return {
-    word,
-    firstSyllable: s1.target,
-    cho: s1.cho,
-    jung: s1.jung,
-    emoji,
-    category,
-    syllables: [s1, s2],
-  };
-});
+const RAW_BATCHIM_SINGLE: readonly [string, string, WordCategory][] = [
+  ['곰', '🐻', '동물'],
+  ['별', '⭐', '자연'],
+  ['달', '🌙', '자연'],
+  ['물', '💧', '자연'],
+  ['불', '🔥', '자연'],
+  ['눈', '⛄', '자연'],
+  ['손', '✋', '사람·세상'],
+  ['발', '🦶', '사람·세상'],
+  ['산', '⛰️', '자연'],
+  ['집', '🏠', '사물'],
+  ['입', '👄', '사람·세상'],
+  ['공', '⚽', '탈것·놀이'],
+  ['밥', '🍚', '음식'],
+  ['감', '🍊', '음식'],
+  ['밤', '🌰', '음식'],
+  ['옷', '👕', '사물'],
+  ['붓', '🖌️', '사물'],
+  ['강', '🏞️', '자연'],
+  ['성', '🏰', '사물'],
+  ['핑', '💖', '사람·세상'],
+];
+
+const RAW_BATCHIM_TWO: readonly [string, string, WordCategory][] = [
+  ['수박', '🍉', '음식'],
+  ['가방', '🎒', '사물'],
+  ['사탕', '🍬', '음식'],
+  ['로봇', '🤖', '탈것·놀이'],
+  ['당근', '🥕', '음식'],
+  ['구름', '☁️', '자연'],
+  ['바람', '🌬️', '자연'],
+  ['보석', '💎', '사물'],
+  ['마법', '🪄', '사물'],
+  ['선물', '🎁', '사물'],
+  ['풍선', '🎈', '탈것·놀이'],
+  ['하늘', '🌤️', '자연'],
+  ['연필', '✏️', '사물'],
+  ['우산', '☂️', '사물'],
+  ['신발', '👟', '사물'],
+  ['기린', '🦒', '동물'],
+  ['공룡', '🦕', '동물'],
+  ['수영', '🏊', '탈것·놀이'],
+  ['음악', '🎵', '사람·세상'],
+  ['사랑', '💖', '사람·세상'],
+];
+
+function buildWords(
+  rows: readonly [string, string, WordCategory][],
+  hasBatchim = false
+): HangulWord[] {
+  return rows.map(([word, emoji, category]) => {
+    const syllables = Array.from(word).map((ch) => decomposeSyllable(ch));
+    const s1 = syllables[0];
+    return {
+      word,
+      firstSyllable: s1.target,
+      cho: s1.cho,
+      jung: s1.jung,
+      emoji,
+      category,
+      syllables,
+      hasBatchim,
+    };
+  });
+}
+
+export const HANGUL_WORDS: HangulWord[] = buildWords(RAW_WORDS, false);
+export const BATCHIM_SINGLE_WORDS: HangulWord[] = buildWords(RAW_BATCHIM_SINGLE, true);
+export const BATCHIM_TWO_WORDS: HangulWord[] = buildWords(RAW_BATCHIM_TWO, true);
+
+export const ALL_COLLECTIBLE_WORDS: HangulWord[] = [
+  ...HANGUL_WORDS,
+  ...BATCHIM_SINGLE_WORDS,
+  ...BATCHIM_TWO_WORDS,
+];
 
 export function findMatchingWord(syllable: string): HangulWord | undefined {
-  return HANGUL_WORDS.find((w) => w.firstSyllable === syllable);
+  return (
+    BATCHIM_SINGLE_WORDS.find((w) => w.word === syllable) ||
+    ALL_COLLECTIBLE_WORDS.find((w) => w.firstSyllable === syllable)
+  );
 }
 
 export function getStarterBooks(childName: string): DecodableBook[] {

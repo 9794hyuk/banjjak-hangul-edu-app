@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Home,
@@ -8,7 +8,10 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  BATCHIM_SINGLE_WORDS,
+  BATCHIM_TWO_WORDS,
   CONSONANTS,
+  CORE_BATCHIM_CHARS,
   HANGUL_WORDS,
   VOWELS,
   composeHangul,
@@ -57,6 +60,14 @@ export const CombineGame: React.FC<Props> = ({
   onCatch,
   onStarEarned,
 }) => {
+  const pool = useMemo(() => {
+    if (stage === 'batchim1') return BATCHIM_SINGLE_WORDS;
+    if (stage === 'batchim2') return BATCHIM_TWO_WORDS;
+    return HANGUL_WORDS;
+  }, [stage]);
+
+  const isTwoSyllable = stage === 'step2' || stage === 'batchim2';
+
   const [missionIdx, setMissionIdx] = useState(0);
   const [activeSyllableIdx, setActiveSyllableIdx] = useState<0 | 1>(0);
   const [completedSyllables, setCompletedSyllables] = useState<
@@ -64,6 +75,8 @@ export const CombineGame: React.FC<Props> = ({
   >([null, null]);
   const [slotCho, setSlotCho] = useState<string | null>(null);
   const [slotJung, setSlotJung] = useState<string | null>(null);
+  const [slotJong, setSlotJong] = useState<string | null>(null);
+  const [freeBatchimOn, setFreeBatchimOn] = useState(true);
   const [fusionResult, setFusionResult] = useState<string | null>(null);
   const [fusionState, setFusionState] = useState<FusionState>('idle');
   const [dropActive, setDropActive] = useState(false);
@@ -80,26 +93,42 @@ export const CombineGame: React.FC<Props> = ({
 
   const slotChoRef = useRef<string | null>(null);
   const slotJungRef = useRef<string | null>(null);
+  const slotJongRef = useRef<string | null>(null);
+  const freeBatchimRef = useRef<boolean>(true);
   const fusionStateRef = useRef<FusionState>('idle');
   const stageRef = useRef<CombineStage>(stage);
   const syllableIdxRef = useRef<0 | 1>(0);
   const missionIdxRef = useRef<number>(0);
-  const missionRef = useRef<HangulWord>(HANGUL_WORDS[0]);
+  const missionRef = useRef<HangulWord>(pool[0]);
+  const poolRef = useRef<HangulWord[]>(pool);
   const caughtIdsRef = useRef<string[]>(caughtIds);
   const wrongStreakRef = useRef<number>(0);
 
-  const currentMission = HANGUL_WORDS[missionIdx % HANGUL_WORDS.length];
+  const currentMission = pool[missionIdx % pool.length];
+
+  const needsBatchim = useMemo(() => {
+    if (stage === 'step1' || stage === 'step2') return false;
+    if (stage === 'free') return freeBatchimOn;
+    const idx = stage === 'batchim2' ? activeSyllableIdx : 0;
+    return Boolean(currentMission.syllables[idx]?.jong);
+  }, [stage, freeBatchimOn, activeSyllableIdx, currentMission]);
+
+  const needsBatchimRef = useRef<boolean>(needsBatchim);
 
   useEffect(() => {
     slotChoRef.current = slotCho;
     slotJungRef.current = slotJung;
+    slotJongRef.current = slotJong;
+    freeBatchimRef.current = freeBatchimOn;
     fusionStateRef.current = fusionState;
     stageRef.current = stage;
     syllableIdxRef.current = activeSyllableIdx;
     missionIdxRef.current = missionIdx;
     missionRef.current = currentMission;
+    poolRef.current = pool;
     caughtIdsRef.current = caughtIds;
     wrongStreakRef.current = wrongStreak;
+    needsBatchimRef.current = needsBatchim;
   });
 
   const schedule = (fn: () => void, ms: number) => {
@@ -123,8 +152,10 @@ export const CombineGame: React.FC<Props> = ({
   const resetSlots = (keepCompleted = false) => {
     setSlotCho(null);
     setSlotJung(null);
+    setSlotJong(null);
     slotChoRef.current = null;
     slotJungRef.current = null;
+    slotJongRef.current = null;
     setFusionResult(null);
     setFusionState('idle');
     fusionStateRef.current = 'idle';
@@ -143,9 +174,9 @@ export const CombineGame: React.FC<Props> = ({
     st: CombineStage = stageRef.current,
     sylIdx: 0 | 1 = syllableIdxRef.current
   ) => {
-    if (st === 'step1') {
-      void playVoiceQueue([m.word, m.syllables[0].target]);
-    } else if (st === 'step2') {
+    if (st === 'step1' || st === 'batchim1') {
+      void playVoiceQueue([m.word]);
+    } else if (st === 'step2' || st === 'batchim2') {
       void playVoiceQueue([m.word, m.syllables[sylIdx].target]);
     }
   };
@@ -169,20 +200,23 @@ export const CombineGame: React.FC<Props> = ({
 
   const computeNextHint = (m: HangulWord, sylIdx: 0 | 1) => {
     const part = m.syllables[sylIdx];
-    return slotChoRef.current !== part.cho ? part.cho : part.jung;
+    if (slotChoRef.current !== part.cho) return part.cho;
+    if (slotJungRef.current !== part.jung) return part.jung;
+    if (part.jong && slotJongRef.current !== part.jong) return part.jong;
+    return part.cho;
   };
 
   const triggerHint = () => {
     if (stage === 'free') return;
     playSparkle();
-    const sylIdx = stage === 'step2' ? activeSyllableIdx : 0;
+    const sylIdx = isTwoSyllable ? activeSyllableIdx : 0;
     const targetChar = computeNextHint(currentMission, sylIdx);
     setHintChar(targetChar);
     void playVoiceQueue(['hint_ping']);
   };
 
-  const triggerAutoFusion = (cho: string, jung: string) => {
-    const comp = composeHangul(cho, jung);
+  const triggerAutoFusion = (cho: string, jung: string, jong = '') => {
+    const comp = composeHangul(cho, jung, jong);
     if (!comp) return;
     setFusionResult(comp);
     setHintChar(null);
@@ -190,9 +224,11 @@ export const CombineGame: React.FC<Props> = ({
     const st = stageRef.current;
     const m = missionRef.current;
     const curIdx = missionIdxRef.current;
+    const curPool = poolRef.current;
 
-    if (st === 'step1') {
+    if (st === 'step1' || st === 'batchim1') {
       const target = m.syllables[0].target;
+      const isBatchimStage = st === 'batchim1';
       if (comp === target) {
         setFusionState('word_done');
         fusionStateRef.current = 'word_done';
@@ -208,19 +244,23 @@ export const CombineGame: React.FC<Props> = ({
           customCharacters[ROYAL_PINGS[charIdx].id]?.name ||
           ROYAL_PINGS[charIdx].name;
         setToastInfo({
-          badge: ROYAL_THEME.catchPhrase,
-          title: `${m.emoji} ${m.word}의 '${comp}' 캐치! (${dispName})`,
+          badge: isBatchimStage ? '받침 마법 캐치! 🌟' : ROYAL_THEME.catchPhrase,
+          title: `${m.emoji} ${m.word} 캐치! (${dispName})`,
           charIdx,
         });
-        void playVoiceQueue([comp, m.word, ROYAL_THEME.praiseAudioKey]);
+        void playVoiceQueue(
+          isBatchimStage
+            ? [comp, 'praise_batchim']
+            : [comp, m.word, ROYAL_THEME.praiseAudioKey]
+        );
 
         schedule(() => {
           setToastInfo(null);
-          const nextIdx = (curIdx + 1) % HANGUL_WORDS.length;
+          const nextIdx = (curIdx + 1) % curPool.length;
           setMissionIdx(nextIdx);
           resetSlots(false);
-          speakMission(HANGUL_WORDS[nextIdx], 'step1', 0);
-        }, 2100);
+          speakMission(curPool[nextIdx], st, 0);
+        }, 2150);
       } else {
         setFusionState('wrong');
         fusionStateRef.current = 'wrong';
@@ -239,9 +279,10 @@ export const CombineGame: React.FC<Props> = ({
       return;
     }
 
-    if (st === 'step2') {
+    if (st === 'step2' || st === 'batchim2') {
       const idx = syllableIdxRef.current;
       const target = m.syllables[idx].target;
+      const isBatchimStage = st === 'batchim2';
       if (comp === target) {
         onMastery(comp, true);
         setWrongStreak(0);
@@ -263,7 +304,7 @@ export const CombineGame: React.FC<Props> = ({
             setActiveSyllableIdx(1);
             syllableIdxRef.current = 1;
             resetSlots(true);
-          }, 1150);
+          }, 1200);
         } else {
           setFusionState('word_done');
           fusionStateRef.current = 'word_done';
@@ -278,19 +319,23 @@ export const CombineGame: React.FC<Props> = ({
             customCharacters[ROYAL_PINGS[charIdx].id]?.name ||
             ROYAL_PINGS[charIdx].name;
           setToastInfo({
-            badge: '2단계 보석 캐치! 🌟',
+            badge: isBatchimStage ? '4단계 받침 마스터! 👑' : '2단계 보석 캐치! 🌟',
             title: `${m.emoji} ${m.word} 완성! (${dispName})`,
             charIdx,
           });
-          void playVoiceQueue([comp, m.word, 'praise_great']);
+          void playVoiceQueue([
+            comp,
+            m.word,
+            isBatchimStage ? 'praise_batchim' : 'praise_great',
+          ]);
 
           schedule(() => {
             setToastInfo(null);
-            const nextIdx = (curIdx + 1) % HANGUL_WORDS.length;
+            const nextIdx = (curIdx + 1) % curPool.length;
             setMissionIdx(nextIdx);
             resetSlots(false);
-            speakMission(HANGUL_WORDS[nextIdx], 'step2', 0);
-          }, 2250);
+            speakMission(curPool[nextIdx], st, 0);
+          }, 2300);
         }
       } else {
         setFusionState('wrong');
@@ -310,13 +355,16 @@ export const CombineGame: React.FC<Props> = ({
       return;
     }
 
-    // Free exploration mode
+    // Free exploration mode (2-slot or 3-slot interactive)
     setFusionState('syllable_ok');
     fusionStateRef.current = 'syllable_ok';
     playSparkle();
     onMastery(comp, true);
     const matched = findMatchingWord(comp);
-    if (matched) {
+    if (matched && matched.word === comp) {
+      onCatch(`word-${matched.word}`);
+      void playVoiceQueue([comp]);
+    } else if (matched) {
       onCatch(`word-${matched.word}`);
       void playVoiceQueue([comp, matched.word]);
     } else {
@@ -325,7 +373,7 @@ export const CombineGame: React.FC<Props> = ({
     schedule(() => {
       setFusionState('idle');
       fusionStateRef.current = 'idle';
-    }, 650);
+    }, 450);
   };
 
   const applyBlockToSlot = (
@@ -335,7 +383,8 @@ export const CombineGame: React.FC<Props> = ({
   ) => {
     if (
       fusionStateRef.current === 'word_done' ||
-      fusionStateRef.current === 'syllable_ok'
+      fusionStateRef.current === 'syllable_ok' ||
+      fusionStateRef.current === 'wrong'
     ) {
       return;
     }
@@ -343,22 +392,91 @@ export const CombineGame: React.FC<Props> = ({
     if (hintChar === char) {
       setHintChar(null);
     }
-    const nextCho = type === 'cho' ? char : slotChoRef.current;
-    const nextJung = type === 'jung' ? char : slotJungRef.current;
 
-    if (type === 'cho') {
-      setSlotCho(char);
-      slotChoRef.current = char;
-    } else {
+    const st = stageRef.current;
+    const needBat = needsBatchimRef.current;
+
+    if (type === 'jung') {
       setSlotJung(char);
       slotJungRef.current = char;
+      const curCho = slotChoRef.current;
+
+      if (!curCho) {
+        void playVoiceQueue([hint]);
+        return;
+      }
+
+      if (!needBat) {
+        triggerAutoFusion(curCho, char, '');
+        return;
+      }
+
+      // Batchim needed
+      if (st === 'free') {
+        const curJong = slotJongRef.current || '';
+        const comp = composeHangul(curCho, char, curJong);
+        setFusionResult(comp);
+        void playVoiceQueue([comp]);
+        return;
+      }
+
+      if (slotJongRef.current) {
+        triggerAutoFusion(curCho, char, slotJongRef.current);
+      } else {
+        const openSyl = composeHangul(curCho, char, '');
+        setFusionResult(null);
+        void playVoiceQueue([openSyl, 'batchim_next']);
+      }
+      return;
     }
 
-    if (nextCho && nextJung) {
-      triggerAutoFusion(nextCho, nextJung);
-    } else {
-      void playVoiceQueue([hint]);
+    // type === 'cho'
+    const curCho = slotChoRef.current;
+    const curJung = slotJungRef.current;
+
+    // Case A: First consonant not chosen yet
+    if (!curCho) {
+      setSlotCho(char);
+      slotChoRef.current = char;
+
+      if (!curJung) {
+        void playVoiceQueue([hint]);
+        return;
+      }
+
+      if (!needBat) {
+        triggerAutoFusion(char, curJung, '');
+        return;
+      }
+
+      if (st === 'free') {
+        const comp = composeHangul(char, curJung, slotJongRef.current || '');
+        setFusionResult(comp);
+        void playVoiceQueue([comp]);
+      } else {
+        const openSyl = composeHangul(char, curJung, '');
+        void playVoiceQueue([openSyl, 'batchim_next']);
+      }
+      return;
     }
+
+    // Case B: Consonant & vowel both filled and batchim is active -> fill slotJong!
+    if (curCho && curJung && needBat) {
+      setSlotJong(char);
+      slotJongRef.current = char;
+
+      if (st === 'free') {
+        triggerAutoFusion(curCho, curJung, char);
+      } else {
+        triggerAutoFusion(curCho, curJung, char);
+      }
+      return;
+    }
+
+    // Case C: Consonant was chosen without vowel yet -> replace slotCho
+    setSlotCho(char);
+    slotChoRef.current = char;
+    void playVoiceQueue([hint]);
   };
 
   const handleTilePointerDown = (
@@ -370,7 +488,8 @@ export const CombineGame: React.FC<Props> = ({
     e.preventDefault();
     if (
       fusionStateRef.current === 'word_done' ||
-      fusionStateRef.current === 'syllable_ok'
+      fusionStateRef.current === 'syllable_ok' ||
+      fusionStateRef.current === 'wrong'
     ) {
       return;
     }
@@ -451,27 +570,49 @@ export const CombineGame: React.FC<Props> = ({
     playPop();
     clearTimers();
     setToastInfo(null);
-    const nextIdx = (missionIdx + 1) % HANGUL_WORDS.length;
+    const nextIdx = (missionIdx + 1) % pool.length;
     setMissionIdx(nextIdx);
     resetSlots(false);
-    speakMission(HANGUL_WORDS[nextIdx], stage, 0);
+    speakMission(pool[nextIdx], stage, 0);
   };
+
+  const awaitingBatchim =
+    needsBatchim &&
+    Boolean(slotCho && slotJung) &&
+    fusionState !== 'word_done' &&
+    fusionState !== 'wrong';
+
+  const openPreview =
+    slotCho && slotJung ? composeHangul(slotCho, slotJung, '') : '';
+
+  const coreBatchimSet = new Set<string>(CORE_BATCHIM_CHARS);
 
   // Dynamic companion reaction inside the Heart-Jewel Cube
   let cubeSpeech = '자음·모음을 쏙 넣어봐!';
   if (fusionState === 'word_done') {
     cubeSpeech = `와아! ${currentMission.word} 캐치 성공! 💖`;
-  } else if (fusionState === 'syllable_ok') {
-    cubeSpeech =
-      stage === 'step2'
-        ? '좋아! 이제 2번째 글자!'
-        : freeMatchedWord
-          ? `${freeMatchedWord.emoji} ${freeMatchedWord.word}!`
-          : '반짝! 합체 성공! ✨';
+  } else if (fusionState === 'syllable_ok' && isTwoSyllable) {
+    cubeSpeech = '좋아! 이제 2번째 글자!';
   } else if (fusionState === 'wrong') {
     cubeSpeech = '어라? 다시 한 번 해볼까?';
   } else if (hintChar) {
-    cubeSpeech = `반짝이는 '${hintChar}'를 눌러봐!`;
+    const isJongHint =
+      stage !== 'free' &&
+      slotCho &&
+      slotJung &&
+      currentMission.syllables[isTwoSyllable ? activeSyllableIdx : 0]?.jong ===
+        hintChar;
+    cubeSpeech = isJongHint
+      ? `반짝이는 받침 '${hintChar}'을 눌러봐!`
+      : `반짝이는 '${hintChar}'를 눌러봐!`;
+  } else if (stage === 'free' && fusionResult) {
+    cubeSpeech = freeMatchedWord
+      ? `${freeMatchedWord.emoji} ${freeMatchedWord.word}! ${freeBatchimOn ? '받침도 바꿔봐!' : ''}`
+      : freeBatchimOn && !slotJong
+        ? `'${fusionResult}'에 받침을 더해볼까?`
+        : `'${fusionResult}' 반짝 완성! ✨`;
+  } else if (awaitingBatchim) {
+    cubeSpeech = `'${openPreview}' 완성! 이제 아래 받침 쏙!`;
   } else if (slotCho && !slotJung) {
     const choHint =
       CONSONANTS.find((c) => c.char === slotCho)?.soundHint || slotCho;
@@ -509,18 +650,29 @@ export const CombineGame: React.FC<Props> = ({
           </button>
         </div>
 
-        {stage === 'step1' && (
+        {(stage === 'step1' || stage === 'batchim1') && (
           <button
             className="mission-pill-btn"
-            onClick={() => speakMission(currentMission, 'step1', 0)}
+            onClick={() => speakMission(currentMission, stage, 0)}
           >
             <span className="mission-pill-emoji">{currentMission.emoji}</span>
             <span className="mission-pill-text">
-              {currentMission.word}의{' '}
-              <strong className="mission-target-chip">
-                {currentMission.syllables[0].target}
-              </strong>{' '}
-              합체!
+              {stage === 'batchim1' ? (
+                <>
+                  <strong className="mission-target-chip">
+                    {currentMission.word}
+                  </strong>{' '}
+                  받침 합체!
+                </>
+              ) : (
+                <>
+                  {currentMission.word}의{' '}
+                  <strong className="mission-target-chip">
+                    {currentMission.syllables[0].target}
+                  </strong>{' '}
+                  합체!
+                </>
+              )}
             </span>
             <span className="mission-pill-audio">
               <Volume2 size={18} />
@@ -528,11 +680,11 @@ export const CombineGame: React.FC<Props> = ({
           </button>
         )}
 
-        {stage === 'step2' && (
+        {isTwoSyllable && (
           <button
             className="mission-pill-btn"
             onClick={() =>
-              speakMission(currentMission, 'step2', activeSyllableIdx)
+              speakMission(currentMission, stage, activeSyllableIdx)
             }
           >
             <span className="mission-pill-emoji">{currentMission.emoji}</span>
@@ -571,7 +723,7 @@ export const CombineGame: React.FC<Props> = ({
         {stage === 'free' && (
           <div className="mission-pill-btn static">
             <span className="mission-pill-emoji">🪄</span>
-            <span className="mission-pill-text">자유 마법 큐브 놀이터</span>
+            <span className="mission-pill-text">자유 마법 큐브</span>
           </div>
         )}
 
@@ -609,36 +761,46 @@ export const CombineGame: React.FC<Props> = ({
 
       {/* Landscape 3-Column No-Scroll Fusion Board */}
       <div className="combine-board">
-        {/* Left: 14 Consonants with Korean Names (ㅅ = 시옷) */}
+        {/* Left: 14 Consonants (highlights Batchim mode when awaiting final consonant!) */}
         <section className="jamo-tray tray-cho" aria-label="자음">
-          <div className="tray-header cho">자음</div>
+          <div
+            className={`tray-header ${awaitingBatchim ? 'batchim' : 'cho'}`}
+          >
+            {awaitingBatchim ? '받침 고르기 👇' : '자음'}
+          </div>
           <div className="tile-grid-cho">
-            {CONSONANTS.map((item) => (
-              <div
-                key={item.char}
-                role="button"
-                tabIndex={0}
-                onPointerDown={(e) =>
-                  handleTilePointerDown(e, 'cho', item.char, item.soundHint)
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    applyBlockToSlot('cho', item.char, item.soundHint);
+            {CONSONANTS.map((item) => {
+              const isCoreBatchim = coreBatchimSet.has(item.char);
+              const isSelected = awaitingBatchim
+                ? slotJong === item.char
+                : slotCho === item.char;
+              return (
+                <div
+                  key={item.char}
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) =>
+                    handleTilePointerDown(e, 'cho', item.char, item.soundHint)
                   }
-                }}
-                className={`jamo-tile cho ${slotCho === item.char ? 'selected' : ''} ${
-                  hintChar === item.char ? 'hint-glow' : ''
-                }`}
-              >
-                <span className="jamo-char">{item.char}</span>
-                <span className="jamo-hint">{item.soundHint}</span>
-              </div>
-            ))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      applyBlockToSlot('cho', item.char, item.soundHint);
+                    }
+                  }}
+                  className={`jamo-tile cho ${isSelected ? 'selected' : ''} ${
+                    awaitingBatchim && isCoreBatchim ? 'batchim-ready' : ''
+                  } ${hintChar === item.char ? 'hint-glow' : ''}`}
+                >
+                  <span className="jamo-char">{item.char}</span>
+                  <span className="jamo-hint">{item.soundHint}</span>
+                </div>
+              );
+            })}
           </div>
         </section>
 
-        {/* Center: Royal Heart-Jewel Catch Cube with Live Companion Reaction */}
+        {/* Center: Royal Heart-Jewel Catch Cube (2-Slot or 3-Slot Batchim) */}
         <section
           ref={dropzoneRef}
           className={`fusion-dropzone ${dropActive ? 'drop-active' : ''}`}
@@ -653,7 +815,23 @@ export const CombineGame: React.FC<Props> = ({
             <div className="cube-speech-bubble">{cubeSpeech}</div>
           </div>
 
-          {stage === 'step2' && (
+          {stage === 'free' && (
+            <button
+              type="button"
+              className={`free-batchim-toggle ${freeBatchimOn ? 'on' : 'off'}`}
+              onClick={() => {
+                playPop();
+                const next = !freeBatchimOn;
+                setFreeBatchimOn(next);
+                resetSlots(false);
+              }}
+            >
+              <span>받침 모드</span>
+              <strong>{freeBatchimOn ? 'ON 💖' : 'OFF'}</strong>
+            </button>
+          )}
+
+          {isTwoSyllable && (
             <div className="word-progress-slots">
               {([0, 1] as const).map((idx) => {
                 const doneChar = completedSyllables[idx];
@@ -676,11 +854,42 @@ export const CombineGame: React.FC<Props> = ({
             <div className="fusion-result-wrap anim-fusion">
               <div className="fusion-done-emoji">{currentMission.emoji}</div>
               <div className="fusion-word-badge">
-                {stage === 'step2' ? currentMission.word : fusionResult}
+                {isTwoSyllable ? currentMission.word : fusionResult}
               </div>
               <div className="fusion-status ok">
                 🎉 {currentMission.word} 완성!
               </div>
+            </div>
+          ) : stage === 'free' && fusionResult ? (
+            <div className="fusion-result-wrap anim-fusion">
+              <button
+                type="button"
+                className="fusion-orb-circle ok clickable"
+                onClick={() => {
+                  playSparkle();
+                  void playVoiceQueue([fusionResult]);
+                }}
+                title="다시 듣기"
+              >
+                {fusionResult}
+              </button>
+              {freeBatchimOn && (
+                <div className="free-jong-hint">
+                  {slotJong
+                    ? `받침 '${slotJong}' 합체! 다른 자음으로 바꿔봐!`
+                    : '왼쪽 자음을 누르면 받침이 쏙!'}
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn-clear-slot"
+                onClick={() => {
+                  playPop();
+                  resetSlots(false);
+                }}
+              >
+                <RotateCcw size={14} /> 비우기
+              </button>
             </div>
           ) : fusionResult ? (
             <div
@@ -695,55 +904,79 @@ export const CombineGame: React.FC<Props> = ({
               >
                 {fusionResult}
               </div>
-              {stage === 'free' && (
-                <button
-                  className="btn-clear-slot"
-                  onClick={() => {
-                    playPop();
-                    resetSlots(false);
-                  }}
-                >
-                  <RotateCcw size={14} /> 비우기
-                </button>
-              )}
             </div>
           ) : (
             <div className="fusion-empty-guide">
-              <div className="formula-row">
-                <button
-                  type="button"
-                  className={`slot-box cho ${slotCho ? 'filled' : ''}`}
-                  onClick={() => {
-                    if (slotCho) {
-                      playPop();
-                      setSlotCho(null);
-                      slotChoRef.current = null;
-                    }
-                  }}
-                >
-                  {slotCho || '자음'}
-                </button>
-                <span className="plus-sign">+</span>
-                <button
-                  type="button"
-                  className={`slot-box jung ${slotJung ? 'filled' : ''}`}
-                  onClick={() => {
-                    if (slotJung) {
-                      playPop();
-                      setSlotJung(null);
-                      slotJungRef.current = null;
-                    }
-                  }}
-                >
-                  {slotJung || '모음'}
-                </button>
+              <div
+                className={`batchim-formula-stack ${
+                  needsBatchim ? 'has-batchim' : ''
+                }`}
+              >
+                <div className="formula-row">
+                  <button
+                    type="button"
+                    className={`slot-box cho ${slotCho ? 'filled' : ''}`}
+                    onClick={() => {
+                      if (slotCho) {
+                        playPop();
+                        setSlotCho(null);
+                        slotChoRef.current = null;
+                      }
+                    }}
+                  >
+                    {slotCho || '자음'}
+                  </button>
+                  <span className="plus-sign">+</span>
+                  <button
+                    type="button"
+                    className={`slot-box jung ${slotJung ? 'filled' : ''}`}
+                    onClick={() => {
+                      if (slotJung) {
+                        playPop();
+                        setSlotJung(null);
+                        slotJungRef.current = null;
+                      }
+                    }}
+                  >
+                    {slotJung || '모음'}
+                  </button>
+                  {openPreview && needsBatchim && (
+                    <>
+                      <span className="plus-sign">=</span>
+                      <div className="batchim-open-preview">{openPreview}</div>
+                    </>
+                  )}
+                </div>
+
+                {needsBatchim && (
+                  <div className="batchim-slot-row">
+                    <span className="plus-sign">+</span>
+                    <button
+                      type="button"
+                      className={`slot-box jong ${
+                        slotJong ? 'filled' : awaitingBatchim ? 'waiting-glow' : ''
+                      }`}
+                      onClick={() => {
+                        if (slotJong) {
+                          playPop();
+                          setSlotJong(null);
+                          slotJongRef.current = null;
+                        }
+                      }}
+                    >
+                      {slotJong || '받침'}
+                    </button>
+                  </div>
+                )}
               </div>
-              {(slotCho || slotJung) && (
+
+              {(slotCho || slotJung || slotJong) && (
                 <button
+                  type="button"
                   className="btn-clear-slot"
                   onClick={() => {
                     playPop();
-                    resetSlots(stage === 'step2');
+                    resetSlots(isTwoSyllable);
                   }}
                 >
                   <RotateCcw size={14} /> 다시 고르기

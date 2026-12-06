@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Crown,
@@ -44,6 +44,9 @@ export function App() {
   const [selectedBook, setSelectedBook] = useState<DecodableBook | null>(null);
   const [showParent, setShowParent] = useState(false);
   const [hideRotateTip, setHideRotateTip] = useState(false);
+  const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
+
+  const openingPlayedRef = useRef(false);
 
   const storage = useMemo(() => {
     if (state.supabaseUrl && state.supabaseAnonKey) {
@@ -67,6 +70,53 @@ export function App() {
     if (!hydrated) return;
     void storage.save(state);
   }, [state, hydrated, storage]);
+
+  const playOpeningLine = useCallback((childName: string) => {
+    const trimmed = childName.trim() || '앤써니';
+    const items =
+      trimmed === '앤써니'
+        ? ['opening_anthony']
+        : [`하이 ${trimmed}! 우리 같이 한글놀이 해보자!`];
+    return playVoiceQueue(items, () => {
+      openingPlayedRef.current = true;
+      setNeedsAudioUnlock(false);
+    });
+  }, []);
+
+  // Auto-play Home opening voice greeting on initial entry with graceful browser autoplay fallback
+  useEffect(() => {
+    if (!hydrated || screen !== 'home' || openingPlayedRef.current) return;
+
+    let cancelled = false;
+    void playOpeningLine(state.childName).then((ok) => {
+      if (!cancelled && !ok && !openingPlayedRef.current) {
+        setNeedsAudioUnlock(true);
+      }
+    });
+
+    const handleFirstTap = (ev: PointerEvent) => {
+      if (openingPlayedRef.current) return;
+      const target = ev.target as HTMLElement | null;
+      // If user immediately taps into an activity card or parent settings, mark handled without interrupting
+      if (
+        target?.closest('.jewel-activity-card') ||
+        target?.closest('.btn-parent-icon') ||
+        target?.closest('.modal-backdrop')
+      ) {
+        openingPlayedRef.current = true;
+        setNeedsAudioUnlock(false);
+        return;
+      }
+      playSparkle();
+      void playOpeningLine(state.childName);
+    };
+
+    window.addEventListener('pointerdown', handleFirstTap, { once: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pointerdown', handleFirstTap);
+    };
+  }, [hydrated, screen, state.childName, playOpeningLine]);
 
   const activePartner = getPingById(state.activePartnerId);
   const activePartnerName =
@@ -157,7 +207,6 @@ export function App() {
     state.caughtIds.includes(p.id)
   );
 
-  // Card character avatars (each picks up custom uploaded photos automatically)
   const starPing = getPingById('ping-star');
   const berryPing = getPingById('ping-berry');
   const heartPing = getPingById('ping-heart');
@@ -229,13 +278,13 @@ export function App() {
           </header>
 
           <main className="home-stage">
-            {/* Left: Interactive Active Partner Medallion + Quick Partner Switcher */}
+            {/* Left: Interactive Opening Greeting Mascot + Quick Partner Switcher */}
             <section className="home-mascot-col">
               <button
                 className="mascot-medallion"
                 onClick={() => {
                   playSparkle();
-                  void playVoiceQueue(['greet_royal']);
+                  void playOpeningLine(state.childName);
                 }}
               >
                 <div className="medallion-halo" />
@@ -249,18 +298,22 @@ export function App() {
 
               <div className="home-greeting-bubble">
                 <h1>
-                  안녕, <span className="hero-name">{state.childName}</span>!
+                  하이, <span className="hero-name">{state.childName}</span>~~!
                 </h1>
-                <p>{activePartnerName}랑 로열핑 캐치하러 갈까?</p>
+                <p>우리 같이 한글놀이 해보자! 💖</p>
                 <button
-                  className="btn-greet-pill"
+                  className={`btn-greet-pill ${needsAudioUnlock ? 'pulse-invite' : ''}`}
                   onClick={() => {
                     playSparkle();
-                    void playVoiceQueue(['greet_royal']);
+                    void playOpeningLine(state.childName);
                   }}
                 >
                   <Volume2 size={15} />
-                  <span>{activePartnerName} 인사</span>
+                  <span>
+                    {needsAudioUnlock
+                      ? `👆 톡! ${activePartnerName} 인사 듣기`
+                      : '인사 다시 듣기'}
+                  </span>
                 </button>
               </div>
 
@@ -277,9 +330,7 @@ export function App() {
                           handleSelectPartner(p.id);
                           void playVoiceQueue(['partner_hi']);
                         }}
-                        title={
-                          state.customCharacters[p.id]?.name || p.name
-                        }
+                        title={state.customCharacters[p.id]?.name || p.name}
                       >
                         <CharacterAvatar
                           character={p}
@@ -307,11 +358,11 @@ export function App() {
                       size={66}
                     />
                   </div>
-                  <span className="jewel-tag">ㅅ + ㅏ = 사</span>
+                  <span className="jewel-tag">1~4단계 · 받침!</span>
                 </div>
                 <div className="jewel-card-text">
                   <h2>마법 글자 합체</h2>
-                  <p>1단계 · 2단계 · 자유 큐브</p>
+                  <p>1~4단계 · 받침 합체까지!</p>
                 </div>
               </button>
 
@@ -385,7 +436,7 @@ export function App() {
         </div>
       )}
 
-      {/* COMBINE STAGE SELECT SCREEN */}
+      {/* COMBINE STAGE SELECT SCREEN (2x2 Big Cards + Top-Right Free Cube) */}
       {screen === 'combine-select' && (
         <div className="play-screen select-screen">
           <header className="play-topbar">
@@ -399,79 +450,130 @@ export function App() {
               </button>
             </div>
             <h2 className="select-screen-title">✨ 어떤 합체 놀이를 할까?</h2>
-            <div className="play-right-group" />
+            <div className="play-right-group">
+              <button
+                className="btn-free-cube-pill"
+                onClick={() => {
+                  setCombineStage('free');
+                  navigateTo('combine-play');
+                }}
+              >
+                <span>🪄 자유 큐브</span>
+              </button>
+            </div>
           </header>
 
-          <div className="stage-cards-row three-cols">
+          <div className="stage-cards-row two-by-two">
             <button
-              className="big-stage-card rose"
+              className="big-stage-card horizontal rose"
               onClick={() => {
                 setCombineStage('step1');
                 navigateTo('combine-play');
               }}
             >
-              <div className="stage-badge-pill">1단계</div>
               <CharacterAvatar
                 character={peachPing}
                 override={state.customCharacters[peachPing.id]}
                 size={84}
                 className="stage-ping-avatar"
               />
-              <div className="stage-visual-demo">
-                <span>ㅅ</span>
-                <span className="op">+</span>
-                <span>ㅏ</span>
-                <span className="op">=</span>
-                <span className="res">사</span>
+              <div className="stage-card-body">
+                <div className="stage-top-row">
+                  <span className="stage-badge-pill">1단계</span>
+                  <div className="stage-visual-demo compact">
+                    <span>ㅅ</span>
+                    <span className="op">+</span>
+                    <span>ㅏ</span>
+                    <span className="op">=</span>
+                    <span className="res">사</span>
+                  </div>
+                </div>
+                <h3>한 글자 합체</h3>
+                <p>자음 + 모음 첫 걸음!</p>
               </div>
-              <h3>한 글자 합체</h3>
-              <p>한 글자부터 차근차근 캐치!</p>
             </button>
 
             <button
-              className="big-stage-card lavender"
+              className="big-stage-card horizontal lavender"
               onClick={() => {
                 setCombineStage('step2');
                 navigateTo('combine-play');
               }}
             >
-              <div className="stage-badge-pill">2단계 ⭐</div>
               <CharacterAvatar
                 character={starPing}
                 override={state.customCharacters[starPing.id]}
                 size={84}
                 className="stage-ping-avatar"
               />
-              <div className="stage-visual-demo">
-                <span>사</span>
-                <span className="op">+</span>
-                <span>자</span>
-                <span className="op">=</span>
-                <span className="res">🦁사자</span>
+              <div className="stage-card-body">
+                <div className="stage-top-row">
+                  <span className="stage-badge-pill">2단계</span>
+                  <div className="stage-visual-demo compact">
+                    <span>사</span>
+                    <span className="op">+</span>
+                    <span>자</span>
+                    <span className="op">=</span>
+                    <span className="res">🦁사자</span>
+                  </div>
+                </div>
+                <h3>두 글자 단어</h3>
+                <p>글자 두 개로 낱말 완성!</p>
               </div>
-              <h3>두 글자 단어</h3>
-              <p>글자 두 개로 낱말 완성!</p>
             </button>
 
             <button
-              className="big-stage-card mint"
+              className="big-stage-card horizontal mint"
               onClick={() => {
-                setCombineStage('free');
+                setCombineStage('batchim1');
                 navigateTo('combine-play');
               }}
             >
-              <div className="stage-badge-pill">자유 놀이</div>
               <CharacterAvatar
                 character={mintPing}
                 override={state.customCharacters[mintPing.id]}
                 size={84}
                 className="stage-ping-avatar"
               />
-              <div className="stage-visual-demo">
-                <span className="res">🪄 ㄱ~ㅎ + ㅏ~ㅣ</span>
+              <div className="stage-card-body">
+                <div className="stage-top-row">
+                  <span className="stage-badge-pill">3단계 · 받침 ⭐</span>
+                  <div className="stage-visual-demo compact">
+                    <span>ㄱ+ㅗ+ㅁ</span>
+                    <span className="op">=</span>
+                    <span className="res">🐻곰</span>
+                  </div>
+                </div>
+                <h3>한 글자 받침</h3>
+                <p>아래 받침까지 쏙 합체!</p>
               </div>
-              <h3>자유 마법 큐브</h3>
-              <p>마음대로 합쳐 소리를 들어요!</p>
+            </button>
+
+            <button
+              className="big-stage-card horizontal gold"
+              onClick={() => {
+                setCombineStage('batchim2');
+                navigateTo('combine-play');
+              }}
+            >
+              <CharacterAvatar
+                character={auroraPing}
+                override={state.customCharacters[auroraPing.id]}
+                size={84}
+                className="stage-ping-avatar"
+              />
+              <div className="stage-card-body">
+                <div className="stage-top-row">
+                  <span className="stage-badge-pill">4단계 · 마스터 👑</span>
+                  <div className="stage-visual-demo compact">
+                    <span>수+박</span>
+                    <span className="op">=</span>
+                    <span className="res">🍉수박</span>
+                  </div>
+                </div>
+                <h3>받침 낱말 완성</h3>
+                <p>받침 있는 두 글자 도전!</p>
+              </div>
             </button>
           </div>
         </div>

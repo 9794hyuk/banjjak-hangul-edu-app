@@ -3,6 +3,9 @@ import { AUDIO_MANIFEST } from '../data/audioManifest';
 // Tactile Web Audio sound effects + Neural child-voice MP3 player with sequential queue
 
 const KEY_TO_SPEECH_TEXT: Record<string, string> = {
+  opening_anthony: '하이 앤써니! 우리 같이 한글놀이 해보자!',
+  batchim_next: '좋아! 이제 아래 받침을 쏙 넣어볼까?',
+  praise_batchim: '우와! 받침까지 완벽하게 합체했어요! 정말 최고야!',
   book_invite: '우리 같이 한번 읽어볼까?',
   greet_royal: '안녕! 반짝 로열핑 놀이터에 온 걸 환영해!',
   greet: '안녕! 반짝 한글 놀이터에 온 걸 환영해!',
@@ -150,10 +153,13 @@ export function stopAllSpeech() {
   }
 }
 
-export function playOneClip(keyOrText: string): Promise<void> {
+export function playOneClip(
+  keyOrText: string,
+  onStarted?: () => void
+): Promise<boolean> {
   return new Promise((resolve) => {
     if (typeof window === 'undefined') {
-      resolve();
+      resolve(false);
       return;
     }
     const clean = String(keyOrText || '')
@@ -163,9 +169,17 @@ export function playOneClip(keyOrText: string): Promise<void> {
     if (url) {
       const el = new Audio(url);
       currentAudioEl = el;
-      el.onended = () => resolve();
-      el.onerror = () => resolve();
-      el.play().catch(() => resolve());
+      let started = false;
+      el.onended = () => resolve(started);
+      el.onerror = () => resolve(false);
+      el.play()
+        .then(() => {
+          started = true;
+          onStarted?.();
+        })
+        .catch(() => {
+          resolve(false);
+        });
       return;
     }
 
@@ -179,25 +193,45 @@ export function playOneClip(keyOrText: string): Promise<void> {
         const voices = window.speechSynthesis.getVoices();
         const koVoice = voices.find((v) => v.lang.startsWith('ko'));
         if (koVoice) utter.voice = koVoice;
-        utter.onend = () => resolve();
-        utter.onerror = () => resolve();
+        let started = false;
+        utter.onstart = () => {
+          started = true;
+          onStarted?.();
+        };
+        utter.onend = () => resolve(started);
+        utter.onerror = () => resolve(false);
         window.speechSynthesis.speak(utter);
         return;
       } catch {
         // Ignore speech synthesis errors on restricted webviews
       }
     }
-    resolve();
+    resolve(false);
   });
 }
 
-export async function playVoiceQueue(items: string[]): Promise<void> {
+export async function playVoiceQueue(
+  items: string[],
+  onStarted?: () => void
+): Promise<boolean> {
   stopAllSpeech();
   const myToken = queueToken;
-  for (const item of items) {
-    if (myToken !== queueToken) return;
-    await playOneClip(item);
+  let anyStarted = false;
+  for (let i = 0; i < items.length; i++) {
+    if (myToken !== queueToken) return anyStarted;
+    const ok = await playOneClip(
+      items[i],
+      i === 0
+        ? () => {
+            anyStarted = true;
+            onStarted?.();
+          }
+        : undefined
+    );
+    if (ok) anyStarted = true;
+    if (!ok && i === 0) return false;
   }
+  return anyStarted;
 }
 
 export function speakKo(text: string) {

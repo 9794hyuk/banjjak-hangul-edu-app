@@ -8,7 +8,7 @@ import {
   Lock,
   Volume2,
 } from 'lucide-react';
-import { HANGUL_WORDS } from '../data/hangulCurriculum';
+import { ALL_COLLECTIBLE_WORDS } from '../data/hangulCurriculum';
 import { ROYAL_PINGS } from '../data/themes';
 import type { CustomCharacterOverride } from '../types/edu';
 import {
@@ -40,7 +40,7 @@ export const CollectionBook: React.FC<Props> = ({
   const [view, setView] = useState<'pings' | 'words'>('pings');
   const [wordPage, setWordPage] = useState(0);
 
-  const caughtWords = HANGUL_WORDS.filter((w) =>
+  const caughtWords = ALL_COLLECTIBLE_WORDS.filter((w) =>
     caughtIds.includes(`word-${w.word}`)
   );
   const caughtPingCount = ROYAL_PINGS.filter((c) =>
@@ -100,7 +100,7 @@ export const CollectionBook: React.FC<Props> = ({
               setView('words');
             }}
           >
-            🏷️ 낱말 ({caughtWords.length}/{HANGUL_WORDS.length})
+            🏷️ 낱말 ({caughtWords.length}/{ALL_COLLECTIBLE_WORDS.length})
           </button>
         </div>
 

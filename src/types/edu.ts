@@ -8,7 +8,7 @@ export type ScreenId =
   | 'books-play'
   | 'collection';
 
-export type CombineStage = 'step1' | 'step2' | 'free';
+export type CombineStage = 'step1' | 'step2' | 'batchim1' | 'batchim2' | 'free';
 export type CatchMode = 'word' | 'syllable' | 'review';
 
 export type WordCategory =
@@ -23,6 +23,7 @@ export interface SyllablePart {
   target: string;
   cho: string;
   jung: string;
+  jong: string;
 }
 
 export interface RoyalPingCharacter {
@@ -52,7 +53,8 @@ export interface HangulWord {
   jung: string;
   emoji: string;
   category: WordCategory;
-  syllables: [SyllablePart, SyllablePart];
+  syllables: SyllablePart[];
+  hasBatchim?: boolean;
 }
 
 export interface BookPage {
